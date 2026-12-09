@@ -1,5 +1,5 @@
 {
-"version": "1.0.7",
+"version": "1.0.8",
 "files": [
 {
 "p": "js/ask.js",
@@ -19,7 +19,7 @@
 },
 {
 "p": "js/data.js",
-"h": "cc55e908d2925a4024a7089c391fbdd8c65bc8e080b8abb198316774c28201cf"
+"h": "5586d839848072a246e38230a8eb3bce451b690d7b6176b85b662fb5daa7c488"
 },
 {
 "p": "js/db.js",
@@ -43,11 +43,11 @@
 },
 {
 "p": "js/legal.js",
-"h": "4e07ff8bf9ee36e230f540fc80b185f4f9ad0e03e85d610ef4920d147db400ab"
+"h": "b5a0c4ab3c79b380f5b8ba153c0d15ea210d413fe9b7a734e57750632f06463b"
 },
 {
 "p": "js/live.js",
-"h": "822578edf72ce5f601682be860690a0b6eb356ef3e786388b371bc9c1aa21ba0"
+"h": "b61f0a0561717dcd75787618a1ba3288ea94d46de414a50c0b7eb77e0a084503"
 },
 {
 "p": "js/llm.js",
@@ -139,7 +139,7 @@
 },
 {
 "p": "css/app.css",
-"h": "cef573b90142bbd2fdf6e4203be4076a5b74aa2cde13132e69f4c963ed8c2f3f"
+"h": "04345010fa8a37ab9e84298a443215819972762d9caec5ba30a0a2cae03c6b88"
 },
 {
 "p": "css/fonts.css",

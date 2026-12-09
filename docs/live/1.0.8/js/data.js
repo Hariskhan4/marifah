@@ -102,7 +102,11 @@ export const rootLatin = r => [...(r || '')].map(c => LAT[c] || c).join('-');
 export const rootSpaced = r => [...(r || '')].join(' ');
 
 /** Where a surah came down, as a small picture: the Kaaba for Makkah, the Prophet's mosque for Madinah. */
+// Makkah's Kaaba and Madinah's dome and minaret, drawn in lines as the app's other icons (here, not in index.html, so a
+// live update carries them)
+const KAABA = '<path d="M3 8.5h13v12H3zM3 8.5 7.5 5H21l-5 3.5M16 20.5l5-3.5V5M3 11.5h13l5-3.5M7.5 20.5v-4.5h3v4.5"/>';
+const NABAWI = '<path d="M2 21h14.5M3.5 21v-4.5a5.75 5.75 0 0 1 11.5 0V21M9.25 10.75V8M19.5 21V9.5M19.5 9.5l-1.6-1.2 1.6-5 1.6 5zM17.5 21h4M18 14h3"/>';
 export const placeIcon = place => /^Mec|Makk/i.test(place || '')
-  ? '<svg class="pl" role="img" aria-label="Makkah"><use href="#kaaba"/></svg>'
-  : '<svg class="pl" role="img" aria-label="Madinah"><use href="#nabawi"/></svg>';
+  ? `<svg class="pl" viewBox="0 0 24 24" role="img" aria-label="Makkah">${KAABA}</svg>`
+  : `<svg class="pl" viewBox="0 0 24 24" role="img" aria-label="Madinah">${NABAWI}</svg>`;
 export const placeName = place => /^Mec|Makk/i.test(place || '') ? 'Makkah' : 'Madinah';
