@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get Marifah</title>
+<meta name="robots" content="noindex">
+<script>
+  // The short link: an Android phone to the install steps, an iPhone or iPad to the App Store (once Marifah is there;
+  // until then to the page's note), anything else to the page. APP_STORE: put the App Store link here when it is live.
+  var APP_STORE = '';
+  var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  location.replace(/Android/i.test(ua) ? '../#android' : ios ? (APP_STORE || '../#iphone') : '../');
+</script>
+</head>
+<body style="background:#111917;color:#eef2f1;font-family:system-ui,sans-serif;text-align:center;padding:60px 20px">
+  <p>Opening Marifah's page… <a style="color:#e3c789" href="../">Tap here</a> if nothing happens.</p>
+</body>
+</html>
