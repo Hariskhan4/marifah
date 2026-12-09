@@ -6,7 +6,7 @@
 // latest.json: { version, files: [{ p: 'js/ask.js', h: sha-256 }], min: { android, ios } } (min = the oldest app build
 // that can run it). A copy that does not start twice running is dropped by index.html, and the built-in one is used.
 
-export const WEB = '1.0.6';   // this copy's version (tools/live.py writes it, and BUILT in index.html)
+export const WEB = '1.0.9';   // this copy's version (tools/live.py writes it, and BUILT in index.html)
 const SITE = 'https://hariskhan4.github.io/marifah/live/';
 const P = window.Capacitor?.Plugins || {};
 const NATIVE = !!window.Capacitor?.isNativePlatform?.();
@@ -34,10 +34,12 @@ export async function checkLive(force = false) {
   if (!force && Date.now() - last < 3 * 3600e3) return 'wait';
   busy = true;
   try {
-    localStorage.setItem('live_asked', String(Date.now()));
-    const r = await fetch(SITE + 'latest.json', { cache: 'no-store' }).catch(() => null);
+    const r = await fetch(SITE + 'latest.json?t=' + Date.now(), { cache: 'no-store' })   // past GitHub's 10-minute cache.catch(() => null);
     if (!r?.ok) return 'off';
     const latest = await r.json();
+    // counted as asked only once the list came; a copy that failed to come (a file missing or changed) is asked for again
+    // at the next open, not 3 hours later
+    localStorage.setItem('live_asked', String(Date.now()));
     if (latest.version === localStorage.getItem('live_bad')) return 'same';   // it failed to start here
     const next = JSON.parse(localStorage.getItem('live_on') || 'null');
     if (!newer(latest.version, next && newer(next.v, WEB) ? next.v : WEB)) return 'same';
@@ -57,6 +59,7 @@ export async function checkLive(force = false) {
     localStorage.setItem('live_try', '0');
     return 'new';
   } catch {
+    localStorage.removeItem('live_asked');
     return 'off';
   } finally {
     busy = false;

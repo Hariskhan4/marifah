@@ -345,7 +345,7 @@ button.nr .c::after, .sim::after, .bm::after, .occ::after, .ben::after, .tip::af
 .soon .ico { display: block; margin: 0 auto 8px; }
 
 /* where a surah came down, and the surah row's one even line under its name */
-.pl { width: 22px; height: 22px; flex: none; vertical-align: -3px; margin-right: 3px; }
+.pl { width: 22px; height: 22px; flex: none; vertical-align: -3px; margin-right: 4px; fill: none; stroke: var(--gold2); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .sline { display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; }
 .sline em { font-style: normal; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sline i { font-style: normal; flex: none; color: #7d8a87; }
