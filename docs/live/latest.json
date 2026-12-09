@@ -1,9 +1,9 @@
 {
-"version": "1.0.1",
+"version": "1.0.2",
 "files": [
 {
 "p": "js/ask.js",
-"h": "a25aabaf20bacfa184ece0b0e50e6ff75d0fff39fb3ea67e76dff38356db1d23"
+"h": "74894f03416005a008afac69ddf7fcb9dec7ad68e85ee67cf594e8ee0de19353"
 },
 {
 "p": "js/benefits.js",
@@ -15,7 +15,7 @@
 },
 {
 "p": "js/chain.js",
-"h": "c76e69ccef9e62ac01bd80b29a39b5741fa79bdf7ebd173c917842ebdb3878ef"
+"h": "122330a24be0066817481bd55a42c3320a81cf2f17d23b0a179acaae8960aacf"
 },
 {
 "p": "js/data.js",
@@ -47,7 +47,7 @@
 },
 {
 "p": "js/live.js",
-"h": "c7fddba89c3d06e1ad44a0d7e3f1b3b4f9434b3a7242e809a689f98796be0e81"
+"h": "57f4caac0579ef833a52876f7502de5162ec49f1e5ba9627106d798888de02d3"
 },
 {
 "p": "js/llm.js",
@@ -64,6 +64,14 @@
 {
 "p": "js/mindworker.js",
 "h": "5fdb232cac32d202dd858335e54961e97934c30c7e436f041986fbd0d6c467d9"
+},
+{
+"p": "js/narrfix.js",
+"h": "d4b36e93adbef3c8cb944ac2035fa77c3b87a9363de43adb5ca4489f25d7d896"
+},
+{
+"p": "js/narrfix.json",
+"h": "2feaacca83f09007fa5a78f71fd740f9ef069f19f0813283fd1d75ea2993eb9b"
 },
 {
 "p": "js/ownkey.js",
@@ -95,7 +103,7 @@
 },
 {
 "p": "js/settings.js",
-"h": "38fee15030a46afa66c55ed87f8123c8b36e48b754e76d7404e886d90ce94454"
+"h": "1d8cea28a4d5f4a4a14c2045c55cf00506b9556aee23f0692762062c2f3c4e03"
 },
 {
 "p": "js/share.js",
@@ -131,7 +139,7 @@
 },
 {
 "p": "css/app.css",
-"h": "df19439c88cd6fe0cc816460c9206fdea133ca54e31fa5dc022d0a92afa6aa65"
+"h": "cef573b90142bbd2fdf6e4203be4076a5b74aa2cde13132e69f4c963ed8c2f3f"
 },
 {
 "p": "css/fonts.css",
