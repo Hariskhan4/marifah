@@ -4,6 +4,7 @@ import { el, esc, icon, num, hno, screen, push, sheet, closeSheet, drip, toast, 
 import { BOOKS, SPINE, SIX, gradePill, gradesLine, bookName } from './data.js';
 import { isMarked, markSheet } from './bookmarks.js';
 import { chainScreen, treeScreen, verifyNote } from './chain.js';
+import { chainOff } from './narrfix.js';
 import { exportScreen } from './export.js';
 import { benefitSheet, hasBenefit } from './benefits.js';
 import { searchScreen, FIND_PILL } from './search.js';
@@ -97,14 +98,14 @@ export function hadithCard(h, marked, ben = false) {
     <div class="acts"><button class="mk${marked ? ' on' : ''}" data-mark>${icon('mark')}</button>
       ${h.sims ? `<button class="simpill" data-sim>Similar narrations <b>${h.sims}</b></button>` : ''}
       <button class="btn ben-btn${ben ? ' has' : ''}" data-ben>${icon('benefit', 'width:17px;height:17px')}Benefit</button>
-      <button class="btn" data-chain>${icon('chain', 'width:17px;height:17px')}Chain</button>
+      ${chainOff(h.book) ? '' : `<button class="btn" data-chain>${icon('chain', 'width:17px;height:17px')}Chain</button>`}
       <button class="btn" data-share>${icon('share', 'width:17px;height:17px')}</button></div></div>`);
   const mk = v.querySelector('[data-mark]');
   mk.onclick = () => markSheet('hadith', `${h.book}:${h.n}`, `${bookName(h.book)} ${hno(h.n, h.label)}`, on => mk.classList.toggle('on', on));
   const bb = v.querySelector('[data-ben]');
   bb.onclick = () => benefitSheet('hadith', `${h.book}:${h.n}`, kept => bb.classList.toggle('has', kept));
   v.querySelector('[data-sim]')?.addEventListener('click', () => similarSheet(h));
-  v.querySelector('[data-chain]').onclick = () => push(chainScreen(h.id));
+  v.querySelector('[data-chain]')?.addEventListener('click', () => push(chainScreen(h.id)));
   v.querySelector('[data-share]').onclick = () => push(exportScreen('hadith', `${h.book}:${h.n}`));
   return v;
 }

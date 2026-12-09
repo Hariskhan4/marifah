@@ -7,7 +7,7 @@ import { el, esc, num, hno, screen, push, VERIFY_SM } from './ui.js';
 import { bookName, gradeClass, termsIn, termChips } from './data.js';
 import { chapterScreen } from './hadith.js';
 import { sourcesScreen } from './settings.js';
-import { narrFix, hiddenChain, bookNameAt, markOf, MARKS, withIbnHajar } from './narrfix.js';
+import { narrFix, hiddenChain, bookNameAt, markOf, MARKS, withIbnHajar, chainOff, linkState } from './narrfix.js';
 
 const VERIFY_WORDS = 'Each name in a chain is matched to a narrator by a program, from the chains in the books, and a few are matched wrongly. Check the chain in the printed book before relying on it.';
 
@@ -26,24 +26,35 @@ const died = n => n.death ? `d. ${n.death}` : n.death_raw ? `d. ${n.death_raw}` 
  *  narrator (Ibn Hajar's grade where matched), { mark } for a placeholder, or { asBook } where the book names another man.
  *  hidden: how many chains were left out for disagreeing with the book's own names. */
 export async function chainsOf(id) {
-  const [h] = await Promise.all([one('SELECT h.book, h.n, m.chain_ok FROM hadith h LEFT JOIN kg_match m ON m.book=h.book AND m.n=h.n WHERE h.id=?', [id]), narrFix()]);
-  if (!h || !(h.chain_ok >= 0.5)) return { h, chains: [], hidden: 0 };
+  const [h] = await Promise.all([one('SELECT h.book, h.n, h.label, m.chain_ok FROM hadith h LEFT JOIN kg_match m ON m.book=h.book AND m.n=h.n WHERE h.id=?', [id]), narrFix()]);
+  if (!h || chainOff(h.book)) return { h, chains: [], hidden: 0, off: !!h };
+  if (!(h.chain_ok >= 0.5)) return { h, chains: [], hidden: 0 };
   const rows = await q(`SELECT c.c, c.pos, r.* FROM chain c JOIN narrator r ON r.id=c.narrator WHERE c.book=? AND c.n=? ORDER BY c.c, c.pos`, [h.book, h.n]);
   const chains = [];
   let hidden = 0;
   for (const r of rows) {
     if (hiddenChain(h.book, h.n, r.c)) { if (r.pos === 1) hidden++; continue; }
-    const m = markOf(r.id), as = !m && bookNameAt(h.book, h.n, r.c, r.pos);
-    (chains[r.c - 1] ||= []).push(m ? { mark: m, c: r.c, pos: r.pos } : as ? { asBook: as, c: r.c, pos: r.pos } : withIbnHajar(r));
+    const st = linkState(h.book, h.n, r.c, r.pos), at = { c: r.c, pos: r.pos };
+    if (st === 'x') continue;
+    const m = markOf(r.id), as = bookNameAt(h.book, h.n, r.c, r.pos);
+    // only a link checked against the book's own name is a narrator one can open
+    (chains[r.c - 1] ||= []).push(m ? { mark: m, ...at } : st === 'u' && as ? { asBook: as, unsure: true, ...at } : as ? { asBook: as, ...at }
+      : st === 'n' ? { plain: r.known_as, ...at } : withIbnHajar(r));
   }
   return { h, chains: chains.filter(Boolean), hidden };
 }
 
+/** Is this link a narrator the app stands behind (shown, checked against the book): for counting teachers and students. */
+export const checkedLink = (book, n, c, pos) => !chainOff(book) && !hiddenChain(book, n, c) && linkState(book, n, c, pos) === 't';
+
 /** A link that is not a narrator: a placeholder's meaning, or the name the book gives where the graph has another man */
 function oddLink(n) {
   if (n.mark) return el(`<div class="nr mk"><div class="dot"></div><div class="c"><div class="r1"><b>${esc(MARKS[n.mark][0])}</b></div><span>${esc(MARKS[n.mark][1])}</span></div></div>`);
-  return el(`<div class="nr mk"><div class="dot"></div><div class="c"><div class="arn">${esc(n.asBook)}</div>
-    <span>As the book names him. The list of narrators has another man here, so he is not linked.</span></div></div>`);
+  const name = n.asBook || n.plain;
+  const why = n.unsure ? 'As the book names him. More than one narrator of this time had this name, so he is not linked.'
+    : n.asBook ? 'As the book names him. The list of narrators has another man here, so he is not linked.'
+    : 'Not checked against the book\'s own words, so he is not linked.';
+  return el(`<div class="nr mk"><div class="dot"></div><div class="c"><div class="arn">${esc(name)}</div><span>${why}</span></div></div>`);
 }
 
 // ---- One hadith's chain ----
@@ -57,7 +68,15 @@ export function chainScreen(id) {
     s.head.querySelector('h1').insertAdjacentHTML('beforeend', `<small>${esc(bookName(hd.book))} ${hno(hd.n, hd.label)}</small>`);
     const { chains, hidden } = await chainsOf(id);
     if (!chains.length) {
-      const names = JSON.parse(hd.narrators || '[]').filter(x => x !== '|').reverse();
+      // the book's first chain (up to ح, the switch to another route), its names cleaned of a trailing ح
+      const names = [];
+      for (const x of JSON.parse(hd.narrators || '[]')) {
+        if (x === '|') { if (names.length) break; continue; }
+        const nm = x.replace(/\s+ح\s*$/, '').trim();
+        if (nm && nm !== 'ح') names.push(nm);
+        if (/\s+ح\s*$/.test(x)) break;
+      }
+      names.reverse();
       s.body.append(el(`<div class="tnote">${hidden ? 'The narrators matched to this chain do not agree with the names the book gives, so it is shown as written in the book.'
         : 'This chain is not matched to the list of narrators, so it is shown as written in the book.'}</div>`));
       const list = el('<div class="chain"></div>');
@@ -119,9 +138,9 @@ async function drawTree(ids, pan, leftOut) {
       let at = root;
       for (const n of [...ch].reverse()) {
         if (n.mark) continue;   // a gap or 'a man': the tree joins over it
-        if (n.asBook) {
-          const k = 'b:' + n.asBook;
-          if (!at.kids.has(k)) at.kids.set(k, { key: k, label: n.asBook, sub: 'as the book names him', cls: 'none', kids: new Map(), paths: 0 });
+        if (n.asBook || n.plain) {
+          const k = 'b:' + (n.asBook || n.plain);
+          if (!at.kids.has(k)) at.kids.set(k, { key: k, label: n.asBook || n.plain, sub: n.asBook ? 'as the book names him' : 'not checked', cls: 'none', kids: new Map(), paths: 0 });
           at = at.kids.get(k); at.paths++; continue;
         }
         if (!at.kids.has(n.id)) at.kids.set(n.id, { key: n.id, label: n.known_as, sub: died(n), cls: gradeClass(n.grade), id: n.id, kids: new Map(), paths: 0 });
@@ -271,9 +290,15 @@ function pairScreen(id, name, r, dir) {
     <span>Open ${dir === 1 ? 'the teacher' : 'the student'}'s page</span></div></button>`);
   open.onclick = () => push(narratorScreen(r.id));
   s.body.append(open);
-  q(`SELECT DISTINCT h.id, h.book, h.n, h.label, h.chapter, h.en FROM chain a
+  q(`SELECT h.id, h.book, h.n, h.label, h.chapter, h.en, a.c, a.pos, b.pos AS pos2 FROM chain a
       JOIN chain b ON b.book=a.book AND b.n=a.n AND b.c=a.c AND b.pos=a.pos+? JOIN hadith h ON h.book=a.book AND h.n=a.n
-      WHERE a.narrator=? AND b.narrator=? ORDER BY h.book, h.n LIMIT 300`, [dir, id, r.id]).then(rows => {
+      WHERE a.narrator=? AND b.narrator=? ORDER BY h.book, h.n`, [dir, id, r.id]).then(all => {
+    const seen = new Set(), rows = [];
+    for (const h of all) {
+      if (!checkedLink(h.book, h.n, h.c, h.pos) || !checkedLink(h.book, h.n, h.c, h.pos2) || seen.has(h.id)) continue;
+      seen.add(h.id); rows.push(h);
+      if (rows.length >= 300) break;
+    }
     s.body.append(el(`<div class="sec">${rows.length >= 300 ? 'The first 300' : rows.length} hadith with the two together in a chain</div>`));
     for (const h of rows) {
       const b = el(`<button class="sim"><div class="top"><b>${esc(bookName(h.book))} ${hno(h.n, h.label)}</b></div><p>${esc((h.en || '').slice(0, 140))}…</p></button>`);
@@ -287,12 +312,22 @@ function pairScreen(id, name, r, dir) {
 async function draw(s, id) {
   await narrFix();
   const n = withIbnHajar(await one('SELECT * FROM narrator WHERE id=?', [id]));
-  const TEACH = `SELECT b.narrator AS id, r.known_as, r.grade, r.death, r.death_raw, count(*) AS k FROM chain a
-    JOIN chain b ON b.book=a.book AND b.n=a.n AND b.c=a.c AND b.pos=a.pos+DIR JOIN narrator r ON r.id=b.narrator
-    WHERE a.narrator=? GROUP BY b.narrator ORDER BY k DESC`;
-  const [hs, teachers, students, verdicts] = await Promise.all([
-    one('SELECT count(*) AS k FROM (SELECT DISTINCT book, n FROM chain WHERE narrator=?)', [id]),
-    q(TEACH.replace('DIR', '1'), [id]).then(peopleOnly), q(TEACH.replace('DIR', '-1'), [id]).then(peopleOnly),
+  // where he and the man next to him are both links checked against the book (chain.js checkedLink)
+  const TEACH = `SELECT a.book, a.n, a.c, a.pos, b.pos AS pos2, b.narrator AS id, r.known_as, r.grade, r.death, r.death_raw FROM chain a
+    JOIN chain b ON b.book=a.book AND b.n=a.n AND b.c=a.c AND b.pos=a.pos+DIR JOIN narrator r ON r.id=b.narrator WHERE a.narrator=?`;
+  const tally = rows => {
+    const by = new Map();
+    for (const r of rows) {
+      if (!checkedLink(r.book, r.n, r.c, r.pos) || !checkedLink(r.book, r.n, r.c, r.pos2)) continue;
+      const o = by.get(r.id) || by.set(r.id, { id: r.id, known_as: r.known_as, grade: r.grade, death: r.death, death_raw: r.death_raw, k: 0 }).get(r.id);
+      o.k++;
+    }
+    return [...by.values()].sort((a, b) => b.k - a.k);
+  };
+  const mine = (await q('SELECT book, n, c, pos FROM chain WHERE narrator=?', [id])).filter(r => checkedLink(r.book, r.n, r.c, r.pos));
+  const hs = { k: new Set(mine.map(r => r.book + ' ' + r.n)).size };
+  const [teachers, students, verdicts] = await Promise.all([
+    q(TEACH.replace('DIR', '1'), [id]).then(tally).then(peopleOnly), q(TEACH.replace('DIR', '-1'), [id]).then(tally).then(peopleOnly),
     q(`SELECT c.name, c.death, v.words FROM verdict v JOIN critic c ON c.id=v.critic WHERE v.narrator=?
        ORDER BY CASE WHEN c.death>0 THEN c.death ELSE 9999 END`, [id])]);
   const gc = gradeClass(n.grade);
@@ -303,7 +338,7 @@ async function draw(s, id) {
     <div class="nen"><span class="arn" style="font-size:18px">${esc(n.known_as)}</span></div>
     ${ih ? `<div class="ngr ${gc}"><div class="who">Ibn Hajar, Taqrib al-Tahdhib no. ${ih.no}</div><div class="g1 arn sel">${esc(ih.words)}</div>${termChips(termsIn(ih.words))}
       ${n.kg_grade && n.kg_grade !== ih.short ? `<div class="who2">Hadith Knowledge Graph: <span class="arn">${esc(n.kg_grade)}</span></div>` : ''}</div>`
-    : n.grade ? `<div class="ngr ${gc}"><div class="who">Hadith Knowledge Graph</div><div class="g1 arn">${esc(n.grade)}</div>${termChips(termsIn(n.grade))}</div>` : ''}
+    : `<div class="ngr none"><div class="who">Not graded here</div><div class="who2" style="margin-top:4px">This narrator is not matched for certain to an entry in Ibn Hajar's Taqrib al-Tahdhib, so no grade, generation or dates are shown. The critics' words below are as written.</div></div>`}
     <div class="nrow">
       <div><span>${n.born && n.death_raw ? 'Lived' : 'Died'}</span><b>${esc(n.born && n.death_raw ? `${n.born}–${n.death_raw}` : n.death_raw || '—')}${n.death_raw ? ' AH' : ''}</b>${n.age ? `<small>aged ${esc(n.age)}</small>` : ''}</div>
       <div><span>Generation</span><b>${n.generation ? ordinal(n.generation) : '—'}</b></div>
@@ -340,8 +375,9 @@ async function draw(s, id) {
     if (t === 'teach') people(teachers, 'Whom he narrates from, and how often, in these books. Tap one for those hadith.', 1);
     if (t === 'stud') people(students, 'Who narrates from him, and how often, in these books. Tap one for those hadith.', -1);
     if (t === 'had') {
-      const rows = await q(`SELECT DISTINCT h.id, h.book, h.n, h.chapter, h.en FROM chain c JOIN hadith h ON h.book=c.book AND h.n=c.n
-        WHERE c.narrator=? ORDER BY h.book, h.n LIMIT 200`, [id]);
+      const ok = new Set(mine.map(r => r.book + ' ' + r.n));
+      const rows = (await q(`SELECT DISTINCT h.id, h.book, h.n, h.label, h.chapter, h.en FROM chain c JOIN hadith h ON h.book=c.book AND h.n=c.n
+        WHERE c.narrator=? ORDER BY h.book, h.n`, [id])).filter(h => ok.has(h.book + ' ' + h.n)).slice(0, 200);
       pane.innerHTML = `<div class="tnote">${rows.length >= 200 ? 'The first 200 of ' + num(hs.k) : rows.length} hadith with him in a chain.</div>`;
       for (const h of rows) {
         const b = el(`<button class="sim"><div class="top"><b>${esc(bookName(h.book))} ${hno(h.n, h.label)}</b></div><p>${esc((h.en || '').slice(0, 140))}…</p></button>`);

@@ -1,10 +1,10 @@
-// What the app puts right in the narrator data (made by data/tools/narrfix.py into narrfix.json, beside this file so a
+// What the app puts right in the narrator data (only what is checked is shown as a narrator: see linkState) (made by data/tools/narrfix.py into narrfix.json, beside this file so a
 // live update brings it): Ibn Hajar's own verdict, generation and death year from Taqrib al-Tahdhib where the narrator
 // is matched to his entry for certain; chains that disagree with the names the book itself gives, hidden; a link the
 // graph has as another man, named as the book names it; and the graph's placeholders shown as what they mean.
 
 let fix = null, loading = null;
-const EMPTY = { t: {}, hide: [], link: {}, mark: {} };
+const EMPTY = { t: {}, hide: [], link: {}, mark: {}, s: {}, off: [] };
 
 /** Loads the fixes once (relative to this file: a live update's copy, not the installed one). */
 export function narrFix() {
@@ -18,6 +18,13 @@ export function narrFix() {
 const key = (book, n) => `${book} ${n}`;
 /** Is chain c of this hadith hidden: its names disagree with the book's own? */
 export const hiddenChain = (book, n, c) => !!fix?.hideSet.has(`${key(book, n)} ${c}`);
+/** Chains not shown at all for this book: never measured against its own names (Musnad Ahmad, al-Adab al-Mufrad, Shama'il). */
+const OFF0 = ['ahmad', 'adab', 'shamail'];   // as narrfix.json's off, for a page drawn before it has loaded
+export const chainOff = book => (fix?.off || OFF0).includes(book);
+/** What is known of link pos (from 1) of a chain: 't' checked against the book's name (linked), 'u' the book's name fits more
+ *  than one man there, 'b' the book names another man, 'n' not checked (the book's text was not read that far), 'm' a
+ *  placeholder, 'x' not part of this chain (a second route joined on). */
+export const linkState = (book, n, c, pos) => fix?.s[`${key(book, n)} ${c}`]?.[pos - 1] || 't';
 /** The name the book gives at this link, where the graph has another man there; else null. */
 export const bookNameAt = (book, n, c, pos) => fix?.link[`${key(book, n)} ${c} ${pos}`] || null;
 
@@ -45,7 +52,9 @@ export function ibnHajar(id) {
 export function withIbnHajar(n) {
   if (!n) return n;
   const ih = ibnHajar(n.id);
-  if (!ih) return n;
+  // not matched to Ibn Hajar for certain: the graph's grade, generation and dates are not shown (about 1 in 8 of its grades
+  // differs from his, 1 in 12 generations is one off)
+  if (!ih) return { ...n, kg_grade: n.grade, grade: null, generation: null, death: null, death_raw: null, born: null, age: null, noIH: true };
   return { ...n, kg_grade: n.grade, grade: ih.short, generation: ih.gen || n.generation, death: ih.death || n.death,
     death_raw: ih.death ? String(ih.death) : n.death_raw, ih };
 }

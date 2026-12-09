@@ -507,8 +507,9 @@ async function followReply(f, ctx, text) {
     const { chains } = await (await import('./chain.js')).chainsOf(f.id);
     const ens = new Map((await q(`SELECT narrator, name FROM narrator_en ORDER BY n`)).map(e => [e.narrator, e.name]));
     const ch = (chains[0] || []).map(c => c.id ? { id: c.id, known_as: c.known_as, en: ens.get(c.id) }
-      : { known_as: c.asBook || MARKS[c.mark][0], en: c.asBook ? 'as the book names him' : '' });
-    if (!ch.length) return { say: `${esc(title)} has no chain in this edition.`, hadith: [f.id], keep: true, ctx: { hadith: [f.id], focus: f.id } };
+      : { known_as: c.asBook || c.plain || MARKS[c.mark][0], en: c.unsure ? 'as the book names him: more than one man had this name'
+        : c.asBook ? 'as the book names him' : c.plain ? 'not checked against the book' : '' });
+    if (!ch.length) return { say: (await (await import('./narrfix.js')).chainOff(h.book)) ? `Chains are not shown for ${esc(bookName(h.book))} yet: they have not been checked against the book.` : `${esc(title)} has no chain in this edition.`, hadith: [f.id], keep: true, ctx: { hadith: [f.id], focus: f.id } };
     return { did: `The chain of ${title}`, say: `${ch.filter(c => c.id).length} narrators, from ${esc(bookName(h.book).replace(/^(Sahih|Sunan|Jami') (al-|at-|an-)?/, ''))}'s teacher to the Prophet ﷺ:`,
       chain: ch.map(c => ({ id: c.id, ar: c.known_as, en: c.en })), keep: true, ctx: { hadith: [f.id], focus: f.id }, chips: ['Show the chain'] };
   }

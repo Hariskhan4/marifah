@@ -1,5 +1,5 @@
 {
-"version": "1.0.4",
+"version": "1.0.5",
 "files": [
 {
 "p": "js/ask.js",
@@ -47,7 +47,7 @@
 },
 {
 "p": "js/live.js",
-"h": "0e8606b728653dbfc118ecf974c2462541c4682361e4e3014020d34ac1d008df"
+"h": "4feead21fcc31258223c50e3927c60f31031fd4efe90f7edaae8e5c4ebfbc1d7"
 },
 {
 "p": "js/llm.js",
@@ -55,7 +55,7 @@
 },
 {
 "p": "js/main.js",
-"h": "fd51cb9a0566898419372553882bad0bf902375f4ef336af9a455a9f59ad2e0c"
+"h": "aae5334b74ca754f81336e87c067a784dd910a7f1979f5f24f5d53c96e0279c1"
 },
 {
 "p": "js/mind.js",
