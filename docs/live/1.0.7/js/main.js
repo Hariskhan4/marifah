@@ -11,7 +11,7 @@ import { mountRecite } from './recite.js';
 import { startSync } from './sync.js';
 import { checkUpdate } from './update.js';
 import './live.js';   // live updates of this code (live.js)
-import { surahScreen } from './quran.js';
+import { surahScreen, surahList } from './quran.js';
 
 const TABS = [
   ['home', 'Home', 'home', homeScreen],
@@ -35,6 +35,18 @@ export function goTab(id) {
   drawNav();
 }
 
+// The Quran's list drawn once, unseen, soon after the start: the first open had stalled ~0.3 s on a phone laying out
+// its Arabic names in Amiri Quran for the first time (the second open was smooth). Kept outside #stack, so nothing
+// that looks for the screen on top (recite.js, player.js) sees it.
+function warmQuran() {
+  try {
+    const box = el('<div aria-hidden="true" style="position:fixed;inset:0;visibility:hidden;pointer-events:none;z-index:-1;display:flex;flex-direction:column"></div>');
+    box.append(surahList().node);
+    document.body.append(box);
+    setTimeout(() => box.remove(), 1200);
+  } catch (e) {}
+}
+
 async function start() {
   const stackEl = document.getElementById('stack');
   const wait = el('<div class="empty" style="margin-top:40vh">Preparing Marifah…</div>');
@@ -54,6 +66,7 @@ async function start() {
     if (b) goTab(b.dataset.tab);
   });
   goTab('home');
+  setTimeout(warmQuran, 1500);
   mountRecite(surahScreen);
   startSync();
   setTimeout(() => checkUpdate().catch(() => {}), 3000);   // a newer release on GitHub (update.js)
