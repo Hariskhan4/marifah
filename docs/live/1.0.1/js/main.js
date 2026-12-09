@@ -1,0 +1,79 @@
+// Marifah starts here: opens the database (the first start copies it out of the app, a few seconds), draws the nav bar,
+// and sends each tab to its first screen. Android's back button goes back a screen, or shuts a sheet.
+import { open, setupUser } from './db.js';
+import { load } from './data.js';
+import { el, icon, setRoot, reset, showTab, back_, depth, toFirst } from './ui.js';
+import { homeScreen } from './home.js';
+import { bookmarksScreen } from './bookmarks.js';
+import { askScreen } from './ask.js';
+import { benefitsScreen } from './benefits.js';
+import { mountRecite } from './recite.js';
+import { startSync } from './sync.js';
+import { checkUpdate } from './update.js';
+import './live.js';   // live updates of this code (live.js)
+import { surahScreen } from './quran.js';
+
+const TABS = [
+  ['home', 'Home', 'home', homeScreen],
+  ['bookmarks', 'Bookmarks', 'mark', bookmarksScreen],
+  ['benefits', 'Benefits', 'benefit', benefitsScreen],
+  ['ask', 'Ask', 'ai', askScreen],
+];
+let tab = '';
+
+function drawNav() {
+  const nav = document.getElementById('nav');
+  nav.innerHTML = TABS.map(([id, name, ico]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}">${icon(ico)}${name}</button>`).join('');
+}
+
+/** Shows a bottom tab as it was left; the tab already shown goes back to its first screen. */
+export function goTab(id) {
+  const make = TABS.find(t => t[0] === id)[3];
+  if (id === tab) toFirst();
+  else showTab(id, make);
+  tab = id;
+  drawNav();
+}
+
+async function start() {
+  const stackEl = document.getElementById('stack');
+  const wait = el('<div class="empty" style="margin-top:40vh">Preparing Marifah…</div>');
+  stackEl.append(wait);
+  try {
+    await open();
+    await setupUser();
+    await load();
+  } catch (e) {
+    wait.textContent = 'Could not open the books: ' + e.message;
+    return;
+  }
+  wait.remove();
+  setRoot(stackEl);
+  document.getElementById('nav').addEventListener('click', e => {
+    const b = e.target.closest('[data-tab]');
+    if (b) goTab(b.dataset.tab);
+  });
+  goTab('home');
+  mountRecite(surahScreen);
+  startSync();
+  setTimeout(() => checkUpdate().catch(() => {}), 3000);   // a newer release on GitHub (update.js)
+  const App = window.Capacitor?.Plugins?.App;
+  App?.addListener('backButton', () => {
+    if (back_()) return;
+    if (tab !== 'home') goTab('home');
+    else App.minimizeApp();
+  });
+}
+
+// The keyboard up: the bottom bar hides rather than riding up on it (the web view shrinks to the space left)
+let tall = innerHeight;
+const kbCheck = () => {
+  const typing = document.activeElement?.matches?.('input, textarea');
+  if (!typing && innerHeight >= tall * 0.9) tall = Math.max(tall, innerHeight);
+  document.documentElement.classList.toggle('kb', !!typing && innerHeight < tall * 0.8 || !!typing && !!window.Capacitor?.isNativePlatform?.());
+};
+addEventListener('resize', kbCheck);
+addEventListener('focusin', () => setTimeout(kbCheck, 50));
+addEventListener('focusout', () => setTimeout(kbCheck, 120));
+
+start();
