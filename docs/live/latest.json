@@ -1,9 +1,9 @@
 {
-"version": "1.0.2",
+"version": "1.0.3",
 "files": [
 {
 "p": "js/ask.js",
-"h": "74894f03416005a008afac69ddf7fcb9dec7ad68e85ee67cf594e8ee0de19353"
+"h": "d675b32af0de303819a208d58efe3d416a3466b2e7c01928b3319f7a27fd301a"
 },
 {
 "p": "js/benefits.js",
@@ -15,7 +15,7 @@
 },
 {
 "p": "js/chain.js",
-"h": "122330a24be0066817481bd55a42c3320a81cf2f17d23b0a179acaae8960aacf"
+"h": "5d5b4fff7b0df70e9a9ab429504b8039fd9168b4f1b28c3888e650edaeddbcb7"
 },
 {
 "p": "js/data.js",
@@ -31,7 +31,7 @@
 },
 {
 "p": "js/hadith.js",
-"h": "0441be7f04b1cb1b8852d676e89f135cdca38ef8e5670ebf714b1cdb0cea2a33"
+"h": "7066a5c8466e65a65311d64aaea1254346b64eab55421426f555a4bb2b97e3df"
 },
 {
 "p": "js/home.js",
@@ -47,7 +47,7 @@
 },
 {
 "p": "js/live.js",
-"h": "57f4caac0579ef833a52876f7502de5162ec49f1e5ba9627106d798888de02d3"
+"h": "c24a7645d722b3e44251639db1878d762e2b61f3dff913601c032c21af74822c"
 },
 {
 "p": "js/llm.js",
@@ -67,11 +67,11 @@
 },
 {
 "p": "js/narrfix.js",
-"h": "d4b36e93adbef3c8cb944ac2035fa77c3b87a9363de43adb5ca4489f25d7d896"
+"h": "cbfb8203c56fe1206b90bf405ba9e1fc9674e9fd7381e0025fd22d34b156ca7d"
 },
 {
 "p": "js/narrfix.json",
-"h": "2feaacca83f09007fa5a78f71fd740f9ef069f19f0813283fd1d75ea2993eb9b"
+"h": "eb4aea8435b79758ea44696695d1a682977285bfa14d2c9e311ee949b0313c00"
 },
 {
 "p": "js/ownkey.js",
