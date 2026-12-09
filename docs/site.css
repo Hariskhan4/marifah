@@ -14,9 +14,9 @@ h1 .ar { color: var(--gold); font-weight: 400; font-family: "Aref Ruqaa", "Amiri
 #iphone { display: none; }
 body.ios #iphone { display: block; color: var(--gold2); font-size: 15px; }
 body.ios #dl { opacity: .45; }
-.shots { display: flex; gap: 16px; overflow-x: auto; padding: 10px 20px 26px; justify-content: center; scroll-snap-type: x mandatory; }
-.shots figure { margin: 0; flex: 0 0 210px; scroll-snap-align: center; text-align: center; }
-.shots img { width: 210px; border-radius: 22px; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45); display: block; }
+.shots { display: flex; gap: 16px; overflow-x: auto; padding: 10px 20px 26px; justify-content: flex-start; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+.shots figure { margin: 0; flex: 0 0 232px; scroll-snap-align: center; text-align: center; }
+.shots img { width: 232px; height: auto; border-radius: 22px; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45); display: block; }
 .shots figcaption { color: var(--soft); font-size: 13.5px; margin-top: 8px; }
 @media (max-width: 960px) { .shots { justify-content: flex-start; } }
 .feats { max-width: 920px; margin: 0 auto; padding: 10px 20px 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
