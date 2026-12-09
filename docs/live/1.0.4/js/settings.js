@@ -180,7 +180,7 @@ export function sourcesScreen() {
       <div class="ln"><b>Roots</b>Quranic Arabic Corpus; the counts are taken from it. Their meanings: Lane's Lexicon</div>
       <div class="ln"><b>Chains</b>Split from the Arabic text by rules; about 1 in 100 is cut in the wrong place</div>
       <div class="ln"><b>Similar</b>Hadith that share rare wording, across all 18 books</div>
-      <div class="ln"><b>Narrators</b>Who each name in a chain is: matched by a program to the Hadith Knowledge Graph (Emad Jumaah's al-Jami', from 425 classical collections); where that was not sure, Sunnah.com's own narrator marks. Riyad as-Salihin, Mishkat, Bulugh, Hisn al-Muslim and Virtues quote hadith without chains, so they have none</div>
+      <div class="ln"><b>Narrators</b>Who each name in a chain is: matched by a program to the Hadith Knowledge Graph (Emad Jumaah's al-Jami', from 425 classical collections); where that was not sure, Sunnah.com's own narrator marks. Riyad as-Salihin, Mishkat, Bulugh, Hisn al-Muslim and Virtues quote hadith without chains, so they have none. Each chain is checked against the names the book itself gives: one that disagrees in two or more places is not shown (the book's names are shown instead), and a link where the book names another man shows the book's name. A narrator's grade, generation and death year are Ibn Hajar's, from Taqrib al-Tahdhib, where the narrator is matched to his entry for certain (about 4,300 of 6,700); the graph's own grade is shown under it</div>
       <div class="ln"><b>Tree</b>Chains joined where they share the same narrator</div>
       <div class="ln" style="color:var(--warn)">Everything here carries the "Verify in the book" badge.</div></div>`));
   s.body.append(el(`<div class="src2"><h3><i>3</i>Ask</h3>
@@ -202,6 +202,7 @@ export function sourcesScreen() {
       <div class="ln"><b>Hadith</b>Sunnah.com (sunnah.com), used with their permission; each hadith links to its page there. fawazahmed0/hadith-api (the six books' Arabic, Muwatta Malik)</div>
       <div class="ln"><b>Tafsir</b>Tafsir al-Sa'di (Arabic) and Tafsir Ibn Kathir, abridged (English), through the Quran Foundation</div>
       <div class="ln"><b>Narrators</b>Hadith Knowledge Graph, Emad Jumaah, CC BY 4.0</div>
+      <div class="ln"><b>Ibn Hajar's verdicts</b>Taqrib al-Tahdhib (Ibn Hajar al-Asqalani, d. 852 AH), the text of Arabic Wikisource</div>
       <div class="ln"><b>Quran data</b>Quran data provided by Quran Foundation (quran.foundation)</div>
       <div class="ln"><b>Fonts</b>Amiri, Amiri Quran, Inter, Aref Ruqaa: SIL Open Font License</div>
       <div class="ln"><b>Design</b>Parts of the look, such as the home page's layout, were inspired by the apps of Greentech Apps Foundation (greentech.app). Nothing of theirs is copied into Marifah: its pictures, text and code are its own</div></div>`));

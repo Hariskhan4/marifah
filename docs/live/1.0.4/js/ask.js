@@ -11,6 +11,7 @@ import { SURAHS, bookName, gradePill, rootLatin, rootSpaced, termsIn, termChips,
 import { readWords, markerOf, marked, distance, searchScreen } from './search.js';
 import { scorer, nearest, loadMind } from './mind.js';
 import { canWrite, write, warmUp, fitToShow } from './llm.js';
+import { narrFix, withIbnHajar, markOf, MARKS } from './narrfix.js';
 
 const AR = /[؀-ۿ]/;
 
@@ -502,15 +503,20 @@ async function followReply(f, ctx, text) {
   const h = await one('SELECT * FROM hadith WHERE id=?', [f.id]);
   const title = `${bookName(h.book)} ${h.n}`;
   if (f.act === 'chain') {
-    const ch = await q(`SELECT c.pos, r.id, r.known_as, (SELECT name FROM narrator_en e WHERE e.narrator=r.id ORDER BY n DESC LIMIT 1) AS en
-      FROM chain c JOIN narrator r ON r.id=c.narrator WHERE c.book=? AND c.n=? AND c.c=(SELECT min(c) FROM chain WHERE book=? AND n=?) ORDER BY c.pos`,
-      [h.book, h.n, h.book, h.n]);
-    if (!ch.length) return { say: `${esc(title)} has no chain in this edition.`, hadith: [f.id], keep: true, ctx: { hadith: [f.id], focus: f.id } };
-    return { did: `The chain of ${title}`, say: `${ch.length} narrators, from ${esc(bookName(h.book).replace(/^(Sahih|Sunan|Jami') (al-|at-|an-)?/, ''))}'s teacher to the Prophet ﷺ:`,
+    // the first chain the chain screen shows (one that disagrees with the book's own names is left out: narrfix.js)
+    const { chains } = await (await import('./chain.js')).chainsOf(f.id);
+    const ens = new Map((await q(`SELECT narrator, name FROM narrator_en ORDER BY n`)).map(e => [e.narrator, e.name]));
+    const ch = (chains[0] || []).map(c => c.id ? { id: c.id, known_as: c.known_as, en: ens.get(c.id) }
+      : { known_as: c.asBook || c.plain || MARKS[c.mark][0], en: c.unsure ? 'as the book names him: more than one man had this name'
+        : c.asBook ? 'as the book names him' : c.plain ? 'not checked against the book' : '' });
+    if (!ch.length) return { say: (await (await import('./narrfix.js')).chainOff(h.book)) ? `Chains are not shown for ${esc(bookName(h.book))} yet: they have not been checked against the book.` : `${esc(title)} has no chain in this edition.`, hadith: [f.id], keep: true, ctx: { hadith: [f.id], focus: f.id } };
+    return { did: `The chain of ${title}`, say: `${ch.filter(c => c.id).length} narrators, from ${esc(bookName(h.book).replace(/^(Sahih|Sunan|Jami') (al-|at-|an-)?/, ''))}'s teacher to the Prophet ﷺ:`,
       chain: ch.map(c => ({ id: c.id, ar: c.known_as, en: c.en })), keep: true, ctx: { hadith: [f.id], focus: f.id }, chips: ['Show the chain'] };
   }
   if (f.act === 'who') {
-    const c = await one(`SELECT narrator FROM chain WHERE book=? AND n=? ORDER BY c, pos DESC LIMIT 1`, [h.book, h.n]);
+    await narrFix();
+    // the top person of the chain: a placeholder ('a gap', 'a man') is not a narrator
+    const c = (await q(`SELECT narrator FROM chain WHERE book=? AND n=? ORDER BY c, pos DESC`, [h.book, h.n])).find(r => !markOf(r.narrator));
     const opener = (h.en || '').match(/^(?:Narrated\s+)?([A-Z][^:,]{2,50}?)(?::|\s+(?:narrated|reported|said|related)\b)/)?.[1];
     if (!c) return { say: opener ? `${esc(title)} is narrated by <b>${esc(opener)}</b>.` : `${esc(title)} has no chain in this edition.`, keep: true, ctx: {} };
     // the narrator at the top of the chain (who the card shows), not the name the English opens with: they can differ
@@ -713,7 +719,8 @@ async function rootCard(r) {
   return c;
 }
 async function narratorCard(id) {
-  const [n, en, k] = await Promise.all([one('SELECT * FROM narrator WHERE id=?', [id]), one('SELECT name FROM narrator_en WHERE narrator=? ORDER BY n DESC', [id]),
+  await narrFix();
+  const [n, en, k] = await Promise.all([one('SELECT * FROM narrator WHERE id=?', [id]).then(withIbnHajar), one('SELECT name FROM narrator_en WHERE narrator=? ORDER BY n DESC', [id]),
     one('SELECT count(*) AS k FROM (SELECT DISTINCT book, n FROM chain WHERE narrator=?)', [id])]);
   const c = el(`<button class="bm nres"><div class="top"><b>${esc(en?.name || n.known_as)}</b><i class="gd ${gradeClass(n.grade)}"></i></div>
     <div class="arn" style="text-align:right">${esc(n.known_as)}</div>
@@ -765,7 +772,7 @@ async function drawReply(r) {
     inn.append(b);
   }
   if (r.chain) {
-    const c = el(`<div class="chainlist">${r.chain.map((n, i) => `<button data-n="${n.id}"><span class="i">${i + 1}</span><span class="arn">${esc(n.ar)}</span>${n.en ? `<small>${esc(n.en)}</small>` : ''}</button>`).join('')}</div>`);
+    const c = el(`<div class="chainlist">${r.chain.map((n, i) => `<button ${n.id ? `data-n="${n.id}"` : 'disabled'}><span class="i">${i + 1}</span><span class="arn">${esc(n.ar)}</span>${n.en ? `<small>${esc(n.en)}</small>` : ''}</button>`).join('')}</div>`);
     c.onclick = async e => { const b = e.target.closest('[data-n]'); if (b) push((await import('./chain.js')).narratorScreen(+b.dataset.n)); };
     inn.append(c);
   }

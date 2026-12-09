@@ -863,3 +863,9 @@ html.micmode .verse .aplay { display: none; }
 /* Two narrators together */
 .pairhead { background: var(--card); border-radius: 16px; padding: 14px 16px; text-align: center; }
 .pairhead .arn { font-size: 20px; color: var(--gold2); } .pairhead span { font-size: 12px; color: var(--soft); display: block; margin: 2px 0; }
+/* a link that is not a narrator (narrfix.js): a gap, 'a man', or the name the book gives where the graph has another */
+.nr.mk .dot { border-style: dashed; border-color: var(--soft); }
+.nr.mk .c { background: transparent; border: 1px dashed #4a4430; }
+.ngr .who { font-size: 11px; color: var(--soft); text-transform: none; margin-bottom: 2px; }
+.ngr .who2 { font-size: 12px; color: var(--soft); margin-top: 8px; }
+.ngr .who2 .arn { font-size: 14px; }
