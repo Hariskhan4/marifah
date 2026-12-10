@@ -1,9 +1,9 @@
 {
-"version": "1.0.10",
+"version": "1.0.11",
 "files": [
 {
 "p": "js/ask.js",
-"h": "8835eab7bbd0bededd77f79b3ac6d18589078c167b1a10d4a3a876a76e6b055e"
+"h": "3b8ea3c13e56ac351820b9f64dfcfee25b0fc1bcd06603ac70006f9be45ade48"
 },
 {
 "p": "js/benefits.js",
@@ -11,7 +11,7 @@
 },
 {
 "p": "js/bookmarks.js",
-"h": "4e37753b3240e428d9cac21875c4cc887404747f52ac27d8d5088b3cc1910124"
+"h": "6b4da525f39fa50daebca6dbcb3c8de262fbe33067ca9444c3da350213c0c9ab"
 },
 {
 "p": "js/chain.js",
@@ -47,7 +47,7 @@
 },
 {
 "p": "js/live.js",
-"h": "bb70b9cf8bccee5abbc8eb1f031be6fa32d3b82aab10cdea831404c875b91a6d"
+"h": "42b2a9370bcc54a0225b25e2aead4e8df6a049c4d3cbbb2637c2e2cb9365e440"
 },
 {
 "p": "js/llm.js",
@@ -79,11 +79,11 @@
 },
 {
 "p": "js/player.js",
-"h": "0641906e4b8324a263652d221a75cefe14b3536650132ab05889b3e4e14de250"
+"h": "026fdc6b12e1ea3fc347c8762eb56a1ebd0e56a001b2594fcec5e1ad5b20f2ed"
 },
 {
 "p": "js/quran.js",
-"h": "82a0e8bd738a0b53d3afd4c8b80260f9ce0b93c697b2d458c332301f5f1336b8"
+"h": "0b9d2212a5d8bdb3d503c68f8a3bd808af6c1908d33c7e08dfda65288ea717a6"
 },
 {
 "p": "js/quranmeta.js",
@@ -91,7 +91,7 @@
 },
 {
 "p": "js/recite.js",
-"h": "782a05f790fec51d223499f0132aa8295314031c6a1bc670a3aef67f93791c56"
+"h": "83792b03d5f5336d4ffc814e03c276f1f20416842687a9f988555e043b9957a2"
 },
 {
 "p": "js/recitecore.js",
@@ -139,7 +139,7 @@
 },
 {
 "p": "css/app.css",
-"h": "04345010fa8a37ab9e84298a443215819972762d9caec5ba30a0a2cae03c6b88"
+"h": "1bcf8697317796d16d20975e59b23c7c8e61503e047b49717a504bad6300f143"
 },
 {
 "p": "css/fonts.css",
