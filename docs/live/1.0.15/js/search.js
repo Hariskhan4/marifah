@@ -142,8 +142,8 @@ export function searchScreen(only = '', scope = {}) {
       const rank = (rows, seen) => rows.filter(r => !seen.has(r.docid)).map(r => ({ ...r, k: words.filter(x => has(r.ftxt, x)).length }))
         .filter(r => r.k >= need && r.k < words.length + 1).sort((a, b) => b.k - a.k).slice(0, 40);
       const [a2, h2] = await Promise.all([
-        which === 'hadith' ? [] : q(`SELECT f.docid, f.${col} AS ftxt, a.s, a.a, a.uthmani, a.en FROM ayah_fts f JOIN ayah a ON a.s*1000+a.a=f.docid WHERE ayah_fts MATCH ?${aq} LIMIT 400`, [any]),
-        which === 'quran' ? [] : q(`SELECT f.docid, f.${col} AS ftxt, h.* FROM hadith_fts f JOIN hadith h ON h.id=f.docid WHERE hadith_fts MATCH ?${hq} LIMIT 400`, [any, ...hp])]);
+        which === 'hadith' ? [] : q(`SELECT f.docid, a.s, a.a, a.uthmani, a.en FROM ayah_fts f JOIN ayah a ON a.s*1000+a.a=f.docid WHERE ayah_fts MATCH ?${aq} LIMIT 400`, [any]).then(r => r.map(x => ({ ...x, ftxt: plain(col === 'ar' ? x.uthmani : x.en) }))),
+        which === 'quran' ? [] : q(`SELECT f.docid, h.* FROM hadith_fts f JOIN hadith h ON h.id=f.docid WHERE hadith_fts MATCH ?${hq} LIMIT 400`, [any, ...hp]).then(r => r.map(x => ({ ...x, ftxt: plain(x[col]) })))]);
       if (mine !== seq) return;
       ayMore = rank(a2, new Set(ay.map(a => a.s * 1000 + a.a)));
       hsMore = rank(h2, new Set(hs.map(h => h.id)));

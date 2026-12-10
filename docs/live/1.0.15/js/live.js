@@ -6,7 +6,7 @@
 // latest.json: { version, files: [{ p: 'js/ask.js', h: sha-256 }], min: { android, ios } } (min = the oldest app build
 // that can run it). A copy that does not start twice running is dropped by index.html, and the built-in one is used.
 
-export const WEB = '1.0.12';   // this copy's version (tools/live.py writes it, and BUILT in index.html)
+export const WEB = '1.0.15';   // this copy's version (tools/live.py writes it, and BUILT in index.html)
 const SITE = 'https://hariskhan4.github.io/marifah/live/';
 const P = window.Capacitor?.Plugins || {};
 const NATIVE = !!window.Capacitor?.isNativePlatform?.();

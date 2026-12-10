@@ -69,12 +69,12 @@ export function termsScreen() {
 export function keyHowScreen() {
   return page('How to get a Claude key', `
     <p>Ask works offline on its own. With a Claude key, each question is also checked by Claude Haiku (Anthropic), which picks the text
-      you are looking for more accurately. You pay Anthropic for what you use: about $0.0004 a question, so every $1 is about 2,500
-      questions, some 80 a day for a month.</p>
+      you are looking for more accurately. You pay Anthropic for what you use: about $0.0007 a question, so every $1 is about 1,400
+      questions, some 45 a day for a month.</p>
     <ol class="steps">
       <li><b>Make an account.</b> Open <a class="url" href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a> in your browser and sign up (an email, or Google).</li>
       <li><b>Add a card.</b> Settings › Billing: add a payment method.</li>
-      <li><b>Top up.</b> Billing › Buy credits: add the least it allows ($5 when this was written; that is about 12,000 questions,
+      <li><b>Top up.</b> Billing › Buy credits: add the least it allows ($5 when this was written; that is about 7,000 questions,
         months of use). It is used only as you ask; nothing is charged by itself unless you turn on auto reload.</li>
       <li><b>Make a key.</b> API keys › Create key, name it "Marifah", and Copy it. It starts with sk-ant-. It is shown only once.</li>
       <li><b>Put it in Marifah.</b> Settings › API key: paste it and tap Check and save.</li>

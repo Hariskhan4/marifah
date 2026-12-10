@@ -93,7 +93,7 @@ export function mountRecite(surahScreen) {
     const pb = document.querySelector('.plbar'); if (pb) pb.hidden = bubble.hidden;
     if (!here && state !== 'off') { log('left', { top: topScreen()?.className || '' }); end(); }
     // Tilawa made ready the first time a Quran screen shows (5 s or so), so the bubble starts at once
-    if (here && !twLoading) twLoading = import('./tilawa.js').then(m => m.load()).then(t => (tw = t)).catch(() => null);
+    if (here && !twLoading) twLoading = loadTw();
   }, 300);
 }
 
@@ -109,6 +109,11 @@ function bubbleTip(m) {
   setTimeout(gone, 9000);
 }
 
+// Tilawa loaded once (when a Quran screen first shows, or at a tap); why it did not, kept to say so
+let twErr = '';
+const loadTw = () => import('./tilawa.js').then(m => m.load()).then(t => { twErr = ''; return (tw = t); })
+  .catch(e => { twErr = String(e?.message || e || 'tilawa'); return null; });
+
 async function begin() {
   state = 'ready';
   bubble.classList.add('on');
@@ -116,8 +121,9 @@ async function begin() {
   try {
     if (!quran) quran = build((await q('SELECT s, a, w, ar FROM word ORDER BY s, a, w')).map(r => [r.s, r.a, r.w, r.ar]));
     // Tilawa if it loads (it follows as the sound comes, word by word); else Whisper's hearings every second or so
-    twLoading ||= import('./tilawa.js').then(m => m.load()).then(t => (tw = t)).catch(() => null);
+    twLoading ||= loadTw();
     await twLoading;
+    if (!tw) twLoading = null;   // a failed load is tried again at the next tap, not remembered
     if (state === 'off') return;
     if (tw) {
       mode = 'tilawa';
@@ -126,14 +132,13 @@ async function begin() {
       sess.subscribe(e => setTimeout(() => { try { onPos(e); } catch (err) { log('poserr', { m: String(err?.message || err).slice(0, 160) }); } }, 0));
       await plugin.start({ hear: false, pcm: true, keep: KEEP() });
     } else {
-      mode = 'whisper';
-      await plugin.load();
-      if (state === 'off') return;
-      await plugin.start({ window: 5, keep: KEEP() });
+      // Whisper's model (qasr.bin, 82 MB) no longer comes with the app (owner 2026-12-10: lighter): without Tilawa, no listening
+      throw new Error('tilawa did not load');
     }
   } catch (e) {
     end();
-    toast(/microphone/.test(e.message || '') ? 'Marifah needs the microphone to hear you' : 'Could not start listening');
+    toast(/microphone/.test(e.message || '') ? 'Marifah needs the microphone to hear you'
+      : `Could not start listening${twErr ? ` (${twErr.slice(0, 90)})` : e?.message ? ` (${String(e.message).slice(0, 90)})` : ''}`);
     return;
   }
   state = 'find';

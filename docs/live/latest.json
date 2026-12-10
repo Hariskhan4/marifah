@@ -1,5 +1,5 @@
 {
-"version": "1.0.14",
+"version": "1.0.15",
 "files": [
 {
 "p": "js/ask.js",
@@ -47,7 +47,7 @@
 },
 {
 "p": "js/live.js",
-"h": "fe242c7f4dd3a4ca13a14e119e311fe3ee5e597bb3db443cb36ce2b451c78551"
+"h": "ded1976eb1236a13e3066060fff973405d27b4db818029513b8aa82cd8fb2841"
 },
 {
 "p": "js/llm.js",
@@ -91,7 +91,7 @@
 },
 {
 "p": "js/recite.js",
-"h": "b14c233947cca1f4227a08e95b915093736bdec207d39f43e361def539368e56"
+"h": "5a07bfce8ca5dec8c3be2f463a23a3eb3971fb55af051baf6440b4f73c25f29c"
 },
 {
 "p": "js/recitecore.js",
@@ -123,7 +123,7 @@
 },
 {
 "p": "js/tilawa.js",
-"h": "f7f11fa7f54ef9b3bc5e6b478f2ceeab55523fb2cd14054c6f0efebe92caf656"
+"h": "3dea07a070b2c870465ca1b0af9734ca9bddec2341d0acde85b83e2634ded239"
 },
 {
 "p": "js/tilawaworker.js",
