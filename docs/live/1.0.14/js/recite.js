@@ -126,10 +126,8 @@ async function begin() {
       sess.subscribe(e => setTimeout(() => { try { onPos(e); } catch (err) { log('poserr', { m: String(err?.message || err).slice(0, 160) }); } }, 0));
       await plugin.start({ hear: false, pcm: true, keep: KEEP() });
     } else {
-      mode = 'whisper';
-      await plugin.load();
-      if (state === 'off') return;
-      await plugin.start({ window: 5, keep: KEEP() });
+      // Whisper's model (qasr.bin, 82 MB) no longer comes with the app (owner 2026-12-10: lighter): without Tilawa, no listening
+      throw new Error('tilawa did not load');
     }
   } catch (e) {
     end();

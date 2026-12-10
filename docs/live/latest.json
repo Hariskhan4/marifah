@@ -1,9 +1,9 @@
 {
-"version": "1.0.13",
+"version": "1.0.14",
 "files": [
 {
 "p": "js/ask.js",
-"h": "8163a9ef8ab42ac0d9f8f7365717e95ee4dd424219b223e82c4f985eb445eac8"
+"h": "0bc1ab37125f8e7aea8463195df2c62ee18dfb223e9edca430bb4f3e845dfea4"
 },
 {
 "p": "js/benefits.js",
@@ -43,11 +43,11 @@
 },
 {
 "p": "js/legal.js",
-"h": "096dca6644a0036a4913a39e3448e93e92b3486f8ccd13870257f9ce6428a67c"
+"h": "1cb5fcd985dbfcb3e936a988011de10e65956194a8ea5ff009aadaeff94ca86f"
 },
 {
 "p": "js/live.js",
-"h": "10cff9c956bfdc080416dd0459ffbf8e2f394c3c94bc55117ec91449236c2265"
+"h": "fe242c7f4dd3a4ca13a14e119e311fe3ee5e597bb3db443cb36ce2b451c78551"
 },
 {
 "p": "js/llm.js",
@@ -103,7 +103,7 @@
 },
 {
 "p": "js/settings.js",
-"h": "522457fc0e8bc7399d8057cc6e8cd0670589d71211c3a41261c34587f9a4ca3d"
+"h": "10e449377047285e8404de306f2e6036afcf1efaef89004afe0737b02a82fbc9"
 },
 {
 "p": "js/share.js",
@@ -139,7 +139,7 @@
 },
 {
 "p": "css/app.css",
-"h": "f116fd795df479c5f3dd5f3235df0ba099eb8d8c7ebc49f6500be5cab7f6a892"
+"h": "5addce1ce2ddc663da672667ce50404ef555f10e920c470f63172cead5849a75"
 },
 {
 "p": "css/fonts.css",

@@ -8,7 +8,7 @@ import { exportScreen } from './export.js';
 import { benefitSheet, hasBenefit } from './benefits.js';
 import { PAGE, JUZ, SAJDA } from './quranmeta.js';
 import { playAyah, playingKey } from './player.js';
-import { tajweedOn, loadTajweed, colourWord, GROUPS } from './tajweed.js';
+import { tajweedOn, loadTajweed, colourWord, groups, tajweedStyle } from './tajweed.js';
 import { tafsirScreen } from './tafsir.js';
 
 // Where an ayah (s*1000+a) falls among the starts of Tanzil's pages or juz (quranmeta.js): 1-based
@@ -219,10 +219,33 @@ function readingSheet(s, setMushaf) {
       <input type="checkbox" class="sw" data-k="trans"${s.node.classList.contains('notr') ? '' : ' checked'}></label>
     <label class="kcard swrow" style="margin:0 0 14px;flex-direction:row"><div class="t"><b>Tajweed colours</b><span>Letters coloured by how they are recited</span></div>
       <input type="checkbox" class="sw" data-k="tajweed"${tajweedOn() ? ' checked' : ''}></label>
+    <div class="tjstyle seg2"><button data-st="simple">Simple<small>6 rules of ن, م and the bounce</small></button><button data-st="full">Full<small>14, with the stretches and silent letters</small></button></div>
     <div class="tjhead">What the colours mean</div>
-    <div class="tjkey">${GROUPS.map(g => `<div class="tjrow"><i style="background:${g.c}"></i><div class="tjt"><b style="color:${g.c}">${arIn(g.name)}</b><span>${arIn(g.how)}</span></div>
-      <div class="tjex"><div class="ar" dir="rtl">${esc(g.ex[0])}<tj style="color:${g.c}">${esc(g.ex[1])}</tj>${esc(g.ex[2])}</div><small>${esc(g.say)}</small></div></div>`).join('')}</div>
+    <div class="tjkey"></div>
     <div class="tnote" style="margin-top:12px">Marked by a program (cpfair/quran-tajweed). Learn tajweed from a teacher.</div>`);
+  // the key: a card a rule, its colour, its Arabic name, how it is said with its letters in its colour, a word to show it
+  const key = () => {
+    box.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === tajweedStyle()));
+    box.querySelector('.tjkey').innerHTML = groups().map(g => `<div class="tjcard" style="--c:${g.c}">
+      <div class="tjh"><i></i><b>${arIn(g.name)}</b><span class="ar">${esc(g.ar || '')}</span></div>
+      <p>${esc(g.how).replace(/[؀-ۿ](?:[؀-ۿ ]*[؀-ۿ])?/g, m => `<bdi class="al">${m}</bdi>`)}</p>
+      <div class="tjeg"><div class="ar" dir="rtl">${esc(g.ex[0])}<tj>${esc(g.ex[1])}</tj>${esc(g.ex[2])}</div><small>${esc(g.say)}</small></div></div>`).join('');
+  };
+  key();
+  // the words drawn so far coloured again (or plain) in place
+  const recolour = on => {
+    for (const w of s.body.querySelectorAll('.verse .w')) {
+      const v = w.closest('.verse'), ar = w.querySelector('.ar');
+      ar.innerHTML = on ? colourWord(+v.dataset.s, +v.dataset.a, +w.dataset.w, ar.textContent) : esc(ar.textContent);
+    }
+  };
+  box.querySelector('.tjstyle').onclick = e => {
+    const b = e.target.closest('[data-st]');
+    if (!b) return;
+    localStorage.setItem('tajweed_style', b.dataset.st);
+    key();
+    if (tajweedOn()) recolour(true);
+  };
   box.querySelector('[data-k="mushaf"]').onchange = e => {
     const v = [...s.body.querySelectorAll('.verse')].find(x => x.getBoundingClientRect().bottom > 120);
     localStorage.setItem('mushaf', e.target.checked ? '1' : '0');
@@ -244,11 +267,7 @@ function readingSheet(s, setMushaf) {
     const on = e.target.checked;
     localStorage.setItem('tajweed', on ? '1' : '0');
     if (on && !(await loadTajweed())) { toast('Could not load the colours'); e.target.checked = false; localStorage.setItem('tajweed', '0'); return; }
-    // the words drawn so far coloured (or not) in place
-    for (const w of s.body.querySelectorAll('.verse .w')) {
-      const v = w.closest('.verse'), ar = w.querySelector('.ar');
-      ar.innerHTML = on ? colourWord(+v.dataset.s, +v.dataset.a, +w.dataset.w, ar.textContent) : esc(ar.textContent);
-    }
+    recolour(on);
   };
 }
 
