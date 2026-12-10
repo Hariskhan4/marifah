@@ -1,6 +1,6 @@
 // Home: Marifah's name, today's Hijri date, a box that asks Ask, Last read and Bookmarks, the verse and hadith of the
 // day, the hadith books as a shelf, and the Quran.
-import { one } from './db.js';
+import { one, q } from './db.js';
 import { el, esc, icon, hno, screen, push } from './ui.js';
 import { SURAHS, BOOKS, SPINE, SIX, bookName, gradePill } from './data.js';
 import { surahList, surahScreen } from './quran.js';
@@ -46,17 +46,21 @@ export function homeScreen() {
 // The hadith of the day: a short one graded Sahih or Hasan (Bukhari and Muslim are Sahih by their book), the same all
 // day, a different one each day, kept so the home page does not look for it again
 async function hadithOfDay(day) {
-  const kept = JSON.parse(localStorage.getItem('hod2') || 'null');
+  const kept = JSON.parse(localStorage.getItem('hod3') || 'null');
   if (kept?.day === day) return one('SELECT * FROM hadith WHERE id=?', [kept.id]);
   // the Prophet's words alone (matn, the chain left off), short enough to read at a glance
-  const WHERE = `length(en) BETWEEN 60 AND 260 AND length(matn) BETWEEN 20 AND 260
+  // (owner 2026-12-10: short enough to be shown whole on the card, and the Prophet's own words: no "reported with the
+  // same chain" notes)
+  const WHERE = `length(en) BETWEEN 50 AND 190 AND length(matn) BETWEEN 20 AND 150
+    AND (en LIKE '%Prophet said%' OR en LIKE '%Prophet ﷺ said%' OR en LIKE '%of Allah said%' OR en LIKE '%of Allah ﷺ said%' OR en LIKE '%of Allah (ﷺ) said%')
+    AND en NOT LIKE '%same chain%' AND en NOT LIKE '%similar%' AND en NOT LIKE '%this hadith%' AND en NOT LIKE '%narrated by%'
     AND (book IN ('bukhari', 'muslim') OR grades LIKE '%sahih%' OR grades LIKE '%hasan%')
     AND grades NOT LIKE '%da_if%' AND grades NOT LIKE '%weak%' AND grades NOT LIKE '%munkar%' AND grades NOT LIKE '%mawdu%'
     AND grades NOT LIKE '%shadh%' AND book NOT IN ('hisn', 'mishkat', 'riyadussalihin', 'bulugh')`;
   const n = (await one(`SELECT count(*) AS k FROM hadith WHERE ${WHERE}`))?.k || 0;
   if (!n) return null;
   const h = await one(`SELECT * FROM hadith WHERE ${WHERE} ORDER BY id LIMIT 1 OFFSET ?`, [(day * 7919) % n]);
-  if (h) localStorage.setItem('hod2', JSON.stringify({ day, id: h.id }));
+  if (h) localStorage.setItem('hod3', JSON.stringify({ day, id: h.id }));
   return h;
 }
 
@@ -68,7 +72,19 @@ const saying = t => {
   const q = t.search(/["«“]/);
   if (q >= 0 && q < t.length * 0.6) return t.slice(q + 1).replace(/["»”]\s*\.?\s*$/, '').trim();
   const said = [...t.matchAll(/قَالَ(?:تْ)?[:،]?\s*|قال(?:ت)?[:،]?\s+/g)].filter(m => m.index < t.length / 2).pop();
-  return said ? t.slice(said.index + said[0].length).trim() : t;
+  const out = said ? t.slice(said.index + said[0].length).trim() : t;
+  // "the Messenger of Allah, peace be upon him: ..." before the words, taken off (وسلم found whatever its marks)
+  const M = '[ً-ٰٟ]*', sal = new RegExp(`و${M}س${M}ل${M}م${M}\s*(?:ق${M}ا${M}ل${M}[:،]?\s*)?`).exec(out.slice(0, 90));
+  return sal ? out.slice(sal.index + sal[0].length).trim() || out : out;
+};
+
+// The same in English: what the Prophet said, from "the Prophet (ﷺ) said" on, its quote marks taken off; the whole
+// line if it has no such words
+const sayingEn = t => {
+  const m = [...t.matchAll(/(?:Prophet|Messenger of Allah)\s*(?:\(?ﷺ\)?\s*)?said[:,]?\s*/g)].pop();
+  if (!m) return t.replace(/^Narrated [^:]{2,60}:\s*/, '');
+  const said = t.slice(m.index + m[0].length).trim().replace(/^["'“‘`]+|["'”’`]+\.?["'”’`]*$/g, '').replace(/\(\d+\)$/, '').trim();
+  return `“${said}”`;
 };
 
 // The box at the top: what is typed goes to Ask as a question
@@ -88,7 +104,16 @@ function askBox() {
 
 async function draw(body) {
   const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
-  const [sn, an] = DAILY[day % DAILY.length].split(':').map(Number);
+  // the verses of the list short enough to be read whole on the card (asked once, kept)
+  let fit = JSON.parse(localStorage.getItem('daily_fit') || 'null');
+  if (!fit || fit.n !== DAILY.length) {
+    const ks = DAILY.map(k => k.split(':').map(Number));
+    const rows = await q(`SELECT s, a FROM ayah WHERE length(en) <= 170 AND length(uthmani) <= 130 AND (${ks.map(() => '(s=? AND a=?)').join(' OR ')})`, ks.flat());
+    fit = { n: DAILY.length, list: DAILY.filter(k => rows.some(r => `${r.s}:${r.a}` === k)) };
+    if (!fit.list.length) fit.list = DAILY;
+    localStorage.setItem('daily_fit', JSON.stringify(fit));
+  }
+  const [sn, an] = fit.list[day % fit.list.length].split(':').map(Number);
   body.append(el(`<div class="homedate">${esc(hijri())} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long' })}</div>`), askBox());
   // Last read and Bookmarks
   const chips = el('<div class="homechips"></div>');
@@ -103,14 +128,15 @@ async function draw(body) {
   chips.append(bm);
   body.append(chips);
   const [v, h] = await Promise.all([one('SELECT uthmani, en FROM ayah WHERE s=? AND a=?', [sn, an]), hadithOfDay(day)]);
-  body.append(el('<div class="lbl">Verse of the day</div>'));
-  const vc = el(`<button class="daycard"><div class="ar">${esc(v.uthmani)}</div><p>${esc(v.en)}</p><div class="ref">${esc(SURAHS[sn].name)} ${sn}:${an}</div></button>`);
+  const vc = el(`<button class="daycard"><div class="dtop">Verse of the day</div>
+    <div class="ar">${esc(v.uthmani)}</div><i class="orn">✦</i><p>${esc(v.en)}</p>
+    <div class="dfoot"><span class="ref">${esc(SURAHS[sn].name)} ${sn}:${an}</span></div></button>`);
   vc.onclick = () => push(surahScreen(sn, an));
   body.append(vc);
   if (h) {
-    body.append(el('<div class="lbl">Hadith of the day</div>'));
-    const hc = el(`<button class="daycard"><div class="arn">${esc(saying(h.matn))}</div><p>${esc(h.en)}</p>
-      <div class="ref">${esc(bookName(h.book))} ${hno(h.n, h.label)} ${gradePill(h)}</div></button>`);
+    const hc = el(`<button class="daycard hd"><div class="dtop">Hadith of the day</div>
+      <div class="arn">${esc(saying(h.matn))}</div><i class="orn">✦</i><p>${esc(sayingEn(h.en))}</p>
+      <div class="dfoot"><span class="ref">${esc(bookName(h.book))} ${hno(h.n, h.label)}</span>${gradePill(h, true)}</div></button>`);
     hc.onclick = () => push(chapterScreen(h.book, h.chapter, h.n));
     body.append(hc);
   }

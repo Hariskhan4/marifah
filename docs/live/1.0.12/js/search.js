@@ -43,7 +43,10 @@ export async function readWords(text) {
     const cands = await q(`SELECT w, n FROM vocab WHERE (f=? OR e=?) AND l BETWEEN ? AND ?`, [w[0], w.slice(-2), w.length - most, w.length + most]);
     const near = cands.map(c => ({ ...c, d: distance(w, c.w, most) })).filter(c => c.d <= most)
       .sort((a, b) => a.d - b.d || b.n - a.n);
-    const best = near.filter(c => c.d === near[0]?.d).slice(0, 3).map(c => c.w);
+    // as near as each other: those starting with the letter typed first, the others let go when there are any (naimah
+    // had been read as namimah and qaimah, the second bringing the adhan's dua with it)
+    const tie = near.filter(c => c.d === near[0]?.d), same = tie.filter(c => c.w[0] === w[0]);
+    const best = (same.length ? same : tie).slice(0, 3).map(c => c.w);
     out.push(best.length ? { typed: w, as: best, prefix: false, fixed: true } : { typed: w, as: [w], prefix: last, fixed: false });
   }
   return out;

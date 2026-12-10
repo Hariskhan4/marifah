@@ -203,7 +203,8 @@ export function closeSheet(force = false) {
 export function toast(text) {
   const t = el(`<div class="toast">${esc(text)}</div>`);
   document.getElementById('app').append(t);
-  setTimeout(() => t.remove(), 1800);
+  // long enough to read: 2.5 s, longer for a longer line
+  setTimeout(() => t.remove(), Math.max(2500, text.length * 65));
 }
 
 /** Draws a long list a piece at a time as it is scrolled to. */
@@ -216,9 +217,14 @@ export function drip(body, items, draw, first = 20, step = 20, into = body) {
     const frag = document.createDocumentFragment();
     for (; i < end; i++) frag.append(draw(items[i], i));
     more.before(frag);
-    if (i >= items.length) { more.remove(); io.disconnect(); }
+    if (i >= items.length) { more.remove(); io.disconnect(); body.removeEventListener('scroll', near); }
   };
   const io = new IntersectionObserver(e => { if (e[0].isIntersecting) add(step); }, { root: body, rootMargin: '600px' });
+  // and on scrolling: a list made before its screen is on the page is never told it came into view (the surah list
+  // stopped at 40), so the marker's place is also checked as the list scrolls and once it is on the page
+  const near = () => { if (!more.isConnected) return; const r = body.getBoundingClientRect(); if (r.height && more.getBoundingClientRect().top < r.bottom + 600) add(step); };
+  body.addEventListener('scroll', near, { passive: true });
+  requestAnimationFrame(() => requestAnimationFrame(near));
   into.append(more);
   add(first);
   if (more.isConnected) io.observe(more);

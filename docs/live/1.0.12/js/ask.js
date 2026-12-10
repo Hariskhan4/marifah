@@ -713,9 +713,17 @@ async function rootCard(r) {
     q(`SELECT l.lemma, l.words, (SELECT en FROM word x WHERE x.lemma=l.lemma GROUP BY en ORDER BY count(*) DESC LIMIT 1) AS en
        FROM lemma l WHERE l.root=? ORDER BY l.words DESC LIMIT 6`, [r.root])]);
   const c = el(`<div class="rootcard"><div class="r1"><span class="more">Root · ${esc(rootLatin(r.root))}</span><div class="big">${esc(rootSpaced(r.root))}</div></div>
-    <div class="rsay">${r.english ? `The Arabic most often translated "<b>${esc(r.word)}</b>"` : `<b class="${AR.test(r.word) ? 'arn' : ''}">${esc(r.word)}</b>`} comes from the root
+    <div class="rsay">${r.english ? `The Arabic most often translated "<b>${esc(r.word)}</b>"` : `<b class="${AR.test(r.word) ? 'arn' : ''}">${esc(AR.test(r.word) && r.lemma ? r.lemma : r.word)}</b>`} comes from the root
       <b class="arn">${esc(rootSpaced(r.root))}</b>. Its words come <b>${num(rt.words)} times</b> in the Quran.</div>
-    <div class="forms">${forms.map(f => `<div><span class="ar">${esc(f.lemma)}</span> ${esc(f.en || '')} · ${f.words}</div>`).join('')}</div></div>`);
+    <div class="forms">${forms.map(f => `<button data-l="${esc(f.lemma)}" data-k="${f.words}"><span class="ar">${esc(f.lemma)}</span> ${esc(f.en || '')} · ${f.words}</button>`).join('')}</div>
+    <div class="rgo">Meaning, dictionary form and family<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div></div>`);
+  // tapped: the word's sheet, as a word tapped in a surah (root, dictionary form, family, each opening its verses); a
+  // word made from the root, tapped: that word's sheet
+  c.onclick = async e => {
+    const { rootWordSheet } = await import('./quran.js');
+    const f = e.target.closest('[data-l]');
+    rootWordSheet(r.root, f ? f.dataset.l : r.lemma);
+  };
   return c;
 }
 async function narratorCard(id) {
@@ -932,7 +940,7 @@ export function askScreen() {
 
 /** Past chats: a panel from the left, newest first by day, searchable; × deletes (a second tap to be sure). */
 async function chatsPanel(s, open, fresh, current) {
-  const dim = el('<div class="dim"></div>');
+  const dim = el('<div class="dim sdim"></div>');
   const side = el(`<div class="side"><button class="newc">+ New chat</button>
     <div class="s2">${icon('find')}<input placeholder="Search chats"></div><div class="chl"></div></div>`);
   s.node.append(dim, side);

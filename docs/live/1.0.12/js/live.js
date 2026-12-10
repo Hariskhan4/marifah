@@ -6,7 +6,7 @@
 // latest.json: { version, files: [{ p: 'js/ask.js', h: sha-256 }], min: { android, ios } } (min = the oldest app build
 // that can run it). A copy that does not start twice running is dropped by index.html, and the built-in one is used.
 
-export const WEB = '1.0.9';   // this copy's version (tools/live.py writes it, and BUILT in index.html)
+export const WEB = '1.0.12';   // this copy's version (tools/live.py writes it, and BUILT in index.html)
 const SITE = 'https://hariskhan4.github.io/marifah/live/';
 const P = window.Capacitor?.Plugins || {};
 const NATIVE = !!window.Capacitor?.isNativePlatform?.();
@@ -28,8 +28,10 @@ export const running = () => WEB;
 
 let busy = false;
 // asks for a newer copy (at most every 3 hours unless forced) and keeps it for the next open; 'new' when one was kept
-export async function checkLive(force = false) {
-  if (!NATIVE || busy || !navigator.onLine || !P.Filesystem) return 'off';
+// onStep(done, of): told as the new copy's files come (Settings shows it)
+export async function checkLive(force = false, onStep = () => {}) {
+  if (busy) return 'busy';   // already asking (at the app's start, or a tap before)
+  if (!NATIVE || !navigator.onLine || !P.Filesystem) return 'off';
   const last = +localStorage.getItem('live_asked') || 0;
   if (!force && Date.now() - last < 3 * 3600e3) return 'wait';
   busy = true;
@@ -47,12 +49,15 @@ export async function checkLive(force = false) {
     const platform = window.Capacitor.getPlatform();
     if ((+info?.build || 0) < (+latest.min?.[platform] || 0)) return 'store';   // needs a newer app first
     const dir = `live/${latest.version}`;
+    let got = 0;
+    onStep(0, latest.files.length);
     for (const f of latest.files) {
       const res = await fetch(`${SITE}${latest.version}/${f.p}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('missing ' + f.p);
       const buf = await res.arrayBuffer();
       if (hex(await crypto.subtle.digest('SHA-256', buf)) !== f.h) throw new Error('changed ' + f.p);
       await P.Filesystem.writeFile({ path: `${dir}/${f.p}`, data: new TextDecoder().decode(buf), directory: 'DATA', encoding: 'utf8', recursive: true });
+      onStep(++got, latest.files.length);
     }
     const { uri } = await P.Filesystem.getUri({ path: dir, directory: 'DATA' });
     localStorage.setItem('live_on', JSON.stringify({ v: latest.version, dir: uri }));

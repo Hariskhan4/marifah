@@ -223,6 +223,7 @@ export async function markSheet(kind, key, title, done = () => {}) {
     toast('Bookmark removed');
     done(false);
   });
+  return box;
 }
 
 /** Bookmarks: Quran | Hadith; under them the headings (All, About Allah, ...), a heading's collections, and a surah or
@@ -318,6 +319,36 @@ export function bookmarksScreen() {
     const list = el('<div class="bmlist"></div>');
     swap(list);
     // drawn a part at a time (a thousand cards at once would be slow); the texts asked for in batches of 20
+    // held half a second: its save sheet (collections, remove) here, without opening it; the list drawn again after
+    const hold = (b, key, title) => {
+      let t = null, x0 = 0, y0 = 0;
+      b.addEventListener('pointerdown', e => {
+        x0 = e.clientX; y0 = e.clientY; b.dataset.held = '';
+        t = setTimeout(async () => {
+          b.dataset.held = '1';
+          navigator.vibrate?.(20);
+          const box = await markSheet(kind, key, title);
+          const host = box?.parentNode;
+          // closed: the card's collections shown again, or the card gone if the bookmark was removed (the list stays
+          // where it was scrolled)
+          if (host) new MutationObserver(async (m, o) => {
+            if (box.isConnected) return;
+            o.disconnect();
+            const [had, inn, all] = await Promise.all([q('SELECT 1 FROM bookmark WHERE kind=? AND key=?', [kind, key], 'user'),
+              q('SELECT col FROM bookmark_in WHERE kind=? AND key=?', [kind, key], 'user'), q('SELECT * FROM collection', [], 'user')]);
+            if (!had.length) { b.remove(); return; }
+            const by = new Map(all.map(c => [c.id, c]));
+            const tg = b.querySelector('.bmtags');
+            if (tg) tg.innerHTML = inn.map(r => by.get(r.col)).filter(Boolean).map(c => `<span class="bmtag"><i style="background:${c.colour}"></i>${esc(c.name)}</span>`).join('');
+          }).observe(host, { childList: true });
+        }, 500);
+      });
+      b.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 10) clearTimeout(t); });
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => clearTimeout(t));
+      b.addEventListener('contextmenu', e => e.preventDefault());
+      // the tap that ends a hold opens nothing
+      b.addEventListener('click', e => { if (b.dataset.held) { e.stopImmediatePropagation(); e.preventDefault(); b.dataset.held = ''; } }, true);
+    };
     const card = m => {
       const b = el('<button class="bm"><div class="loading">…</div></button>');
       fill.push([m.key, b]);
@@ -336,6 +367,7 @@ export function bookmarksScreen() {
           if (!v) { b.remove(); continue; }
           b.innerHTML = `<div class="top"><b>${esc(SURAHS[sn].name)} ${sn}:${an}</b></div><div class="ar">${esc(v.uthmani)}</div><p>${esc(v.en)}</p><div class="bmtags">${tags(key)}</div>`;
           b.onclick = () => push(surahScreen(sn, an));
+          hold(b, key, `${SURAHS[sn].name} ${sn}:${an}`);
         }
       } else {
         const ks = part.map(([k]) => { const i = k.lastIndexOf(':'); return [k.slice(0, i), Number(k.slice(i + 1))]; });
@@ -347,6 +379,7 @@ export function bookmarksScreen() {
           b.innerHTML = `<div class="top"><b>${esc(bookName(h.book))} ${hno(h.n, h.label)}</b>${gradePill(h)}</div>
             <div class="arn">${esc((h.matn || h.ar).slice(0, 220))}</div><p>${esc(h.en)}</p><div class="bmtags">${tags(key)}</div>`;
           b.onclick = () => push(chapterScreen(h.book, h.chapter, h.n));
+          hold(b, key, `${bookName(h.book)} ${hno(h.n, h.label)}`);
         }
       }
       filling = fill.length ? Promise.resolve().then(fillSome) : null;
