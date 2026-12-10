@@ -5,13 +5,15 @@
 let worker = null, ready = null, listener = null;
 export function load() {
   ready ??= new Promise((ok, no) => {
-    worker = new Worker(new URL('./tilawaworker.js', import.meta.url), { type: 'module' });
+    // always the installed app's copy (/js/), never a live update's (live.js): on Android a thread started from the
+    // phone's own storage can fetch nothing at all, not even a file beside it, so it could never load its model
+    worker = new Worker('/js/tilawaworker.js', { type: 'module' });
     worker.onmessage = ({ data: d }) => {
       if (d.op === 'ready') ok(api);
       else if (d.op === 'failed') { no(new Error(d.err)); console.warn('tilawa', d.err); }
       else if (d.op === 'pos') listener?.(d.e);
     };
-    worker.onerror = e => no(new Error(e.message || 'tilawa'));
+    worker.onerror = e => { e.preventDefault?.(); no(new Error(e.message || 'its thread did not start')); };
     worker.postMessage({ op: 'load' });
   });
   ready.catch(() => { ready = null; worker?.terminate(); worker = null; });

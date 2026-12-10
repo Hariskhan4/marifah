@@ -951,3 +951,20 @@ html.micmode .verse .aplay { display: none; }
 .mindcard.done .mrow small { color: var(--ok); }
 .mindcard [data-get] { padding: 9px 18px; border-radius: 999px; font-weight: 600; font-size: 14px; background: var(--card2); color: var(--text); }
 .mindcard [data-get].gold { background: var(--gold); color: #17130a; }
+/* How Ask works: two rows, Claude's recommended */
+.howrow { display: flex; gap: 12px; padding: 12px; border-radius: 14px; background: var(--card); margin-top: 8px; }
+.howrow .hi { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--card2); color: var(--sub); }
+.howrow .hi .ico { width: 18px; height: 18px; }
+.howrow b { display: block; font-size: 15px; }
+.howrow b em { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 6px; padding: 2px 8px; border-radius: 99px; background: var(--gold); color: #17130a; vertical-align: 2px; }
+.howrow p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--sub); }
+.howrow small { display: block; margin-top: 6px; font-size: 12.5px; color: var(--gold2); }
+.howrow.rec { box-shadow: inset 0 0 0 1px rgba(201,168,101,.45); }
+.howrow.rec .hi { background: #2a2617; color: var(--gold2); }
+/* Check online with the key off or missing: said first */
+.chkoff { margin-top: 8px; padding: 12px 14px; border-radius: 14px; background: #2a2617; box-shadow: inset 0 0 0 1px rgba(201,168,101,.4); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.chkoff b { font-size: 14px; color: var(--gold2); }
+.chkoff span { font-size: 13px; color: var(--sub); }
+.chkoff .btn { margin-top: 6px; padding: 8px 14px; font-size: 13px; }
+.chkoff .btn { background: var(--gold); color: #17130a; border-radius: 99px; font-weight: 700; }
+.howrow { background: rgba(255,255,255,.035); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }

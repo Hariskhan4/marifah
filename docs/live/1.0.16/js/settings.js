@@ -123,16 +123,16 @@ function hijriSheet(done) {
   show();
 }
 
-// What one question costs: about 1,200 words in and a short answer out on Claude Haiku (measured on the worker, 93
-// questions: about $0.0004 each)
-const PER_Q = 0.0004;
+// What one question costs on Claude Haiku 5.5 ($0.10 / $0.50 a million tokens): two calls, naming the texts and picking
+// among the 45 shown, about 4,400 tokens in and 475 out (measured 2026-12-10, data/eval/costtest.mjs): about $0.0007
+const PER_Q = 0.0007;
 function keySheet(done) {
   const on = localStorage.getItem('online_rank') !== '0';
   const box = sheet(`<h3 style="margin:4px 0 4px">Check results online</h3>
     <div class="kplus">Makes Ask's results more accurate: Claude picks the text you are looking for.</div>
     <button class="howkey" data-how>How to get a key</button>
-    <div class="tnote">Ask sends your question and the first 30 texts it found to Claude Haiku (Anthropic), which picks the one you
-    describe. Nothing else is sent; it never writes a text. Without a key, or offline, Ask works as before.</div>
+    <div class="tnote">Ask sends your question and the texts it found nearest (up to 45) to Claude Haiku (Anthropic), which
+    picks the one you describe. Nothing else is sent; it never writes a text. Without a key, or offline, Ask works as before.</div>
     <label class="kcard swrow" style="margin:12px 0 6px;flex-direction:row"><div class="t"><b>Use my key</b><span class="usewhy"></span></div>
       <input type="checkbox" class="sw usesw"${on ? ' checked' : ''}></label>
     <div class="kcard">

@@ -1,5 +1,5 @@
 {
-"version": "1.0.15",
+"version": "1.0.16",
 "files": [
 {
 "p": "js/ask.js",
@@ -47,7 +47,7 @@
 },
 {
 "p": "js/live.js",
-"h": "ded1976eb1236a13e3066060fff973405d27b4db818029513b8aa82cd8fb2841"
+"h": "76d0d6da6f82610550f7928f9c1c916079b315315b6e7d9368f5ba322f83ae8a"
 },
 {
 "p": "js/llm.js",
@@ -59,7 +59,7 @@
 },
 {
 "p": "js/mind.js",
-"h": "f1ec19bc2d2392e78d3e0e7901a2f9ec2b2041a027fa556e3001929a66b87f14"
+"h": "d5baab8b0ce2ebe34c563280bd3d7a2e7aac16c93f3f005d91d8225af92d4956"
 },
 {
 "p": "js/mindworker.js",
@@ -91,7 +91,7 @@
 },
 {
 "p": "js/recite.js",
-"h": "5a07bfce8ca5dec8c3be2f463a23a3eb3971fb55af051baf6440b4f73c25f29c"
+"h": "4430032333a9cc76939432f7da45af4d49c747cada49e57cc013ebdcfec4b2d2"
 },
 {
 "p": "js/recitecore.js",
@@ -123,7 +123,7 @@
 },
 {
 "p": "js/tilawa.js",
-"h": "3dea07a070b2c870465ca1b0af9734ca9bddec2341d0acde85b83e2634ded239"
+"h": "3d73429c4fb0de56ca87842cf0fa2eaee5ae020deca70e196506116afcbf2b55"
 },
 {
 "p": "js/tilawaworker.js",

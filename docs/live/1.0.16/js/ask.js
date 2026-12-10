@@ -325,7 +325,8 @@ export async function answer(text, last) {
 // Online, with a Claude key in Settings, Claude Haiku is shown the question and the first 30 texts found
 // here, trimmed, and answers which of them it is looking for; those come first, the rest keep this order. It writes
 // nothing: only the order changes. Offline, switched off in Settings, or any failure: this order, at once.
-// Tested on 93 questions (data/eval/haikutest.py): right first 47% -> 59%, in the first 5 72% -> 81%, ~$0.0004 each.
+// Tested on 93 questions (data/eval/haikutest.py): right first 47% -> 59%, in the first 5 72% -> 81%; ~$0.0007 each with
+// the naming call and 45 texts shown (data/eval/costtest.mjs).
 const rankedBefore = new Map();   // question -> the keys picked, this visit: "More" and a question asked again cost nothing
 const pooledBefore = new Map();   // question -> the texts Haiku was shown, by key ('h' + id, 'a' + s*1000+a), found or not by words
 
@@ -851,6 +852,19 @@ async function drawReply(r) {
   if (['offline', 'failed', 'off'].includes(r.online) && r.ctx?.text && !r.offH && !r.offV) {
     const b = el(`<button class="chkon">Check online</button>`);
     b.onclick = async () => {
+      // the key switched off (Settings › API key) or never added: said first, not checked behind the person's back
+      if (!onlineCheckOn() || !(await import('./ownkey.js')).ownKey()) {
+        const has = !!(await import('./ownkey.js')).ownKey();
+        const n = el(`<div class="chkoff"><b>${has ? 'Your Claude key is turned off' : 'No Claude key yet'}</b>
+          <span>${has ? 'Turn it on first to check results online.' : 'Add your own key to check results online.'}</span>
+          <button class="btn gold">${has ? 'Turn on and check' : 'How to get a key'}</button></div>`);
+        n.querySelector('button').onclick = async () => {
+          if (!has) { push(keyHowScreen()); return; }
+          localStorage.setItem('online_rank', '1'); n.remove(); b.hidden = false; b.click();
+        };
+        b.hidden = true; b.after(n);
+        return;
+      }
       b.disabled = true; b.textContent = 'Checking…';
       const c = r.ctx;
       const r2 = await topicReply({ tp: await topicOf(c.text), text: c.text, topicText: c.topicText, where: c.where, book: c.book || '', sahih: c.sahih, force: true });
@@ -874,11 +888,16 @@ const titleOf = (text, r) => {
 // How Ask works: offline, and a Claude key for more accurate results. A card over the screen without dimming it.
 function askHow() {
   const key = !!ownKey();
-  const box = sheet(`<h3 style="margin:4px 0 6px">Ask works offline</h3>
-    <div class="tnote" style="font-size:14px;line-height:1.55">It finds hadith, verses, words and narrators on your phone, no internet needed.
-      Only what is in the books; no rulings.</div>
-    <div class="tnote" style="font-size:14px;line-height:1.55;margin-top:8px">${key ? 'Your Claude key is saved: Claude picks the text you mean, for more accurate results (Settings › API key).'
-      : 'For more accurate results, add your own Claude key in Settings › API key: Claude then picks the text you mean. Every $1 is about 1,400 questions, some 45 a day for a month.'}</div>
+  const on = key && onlineCheckOn();
+  const box = sheet(`<h3 style="margin:4px 0 4px">How Ask works</h3>
+    <div class="tnote" style="margin-bottom:12px">Only what is in the books; it gives no rulings.</div>
+    <div class="howrow"><span class="hi">${icon('find')}</span><div><b>On your phone</b>
+      <p>No internet needed. It searches by your words, and by meaning once that is downloaded. It can miss the hadith you
+      have in mind, and what comes first changes with how you ask.</p></div></div>
+    <div class="howrow rec"><span class="hi">${icon('ai')}</span><div><b>With Claude <em>Recommended</em></b>
+      <p>Claude Haiku reads the nearest texts and picks the one you describe, so a hadith you half remember comes first far
+      more often.</p>
+      <small>${on ? 'On: your key is saved and in use.' : key ? 'Your key is saved but turned off (Settings › API key).' : 'Your own key: about $0.0007 a question, every $1 about 1,400 questions.'}</small></div></div>
     <div class="bar2" style="padding:0;margin-top:14px"><button class="btn" data-later>${key ? 'Close' : 'Later'}</button>${key ? '' : '<button class="btn gold" data-how>How to get a key</button>'}</div>`);
   box.previousElementSibling?.classList.add('clear');   // the screen stays as it is behind it
   box.querySelector('[data-later]').onclick = () => closeSheet(true);

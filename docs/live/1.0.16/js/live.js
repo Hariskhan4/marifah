@@ -1,4 +1,5 @@
-// Live updates: a newer copy of the app's code (js/ and css/, about half a megabyte) is fetched from the download page
+// Live updates: a newer copy of the app's code (js/ and css/, about half a megabyte; the two threads, tilawaworker.js and
+// mindworker.js, always start from the installed app: see tilawa.js) is fetched from the download page
 // (hariskhan4.github.io/marifah/live/, made by tools/live.py) and kept on the phone; index.html starts from it at the next
 // open. The rest (the models in ai/ and tilawa/, vendor/, fonts, the books' database, the native parts) stays in the
 // installed app: a change there needs a new APK or App Store build. Nothing is sent but the requests for the files.
@@ -6,7 +7,7 @@
 // latest.json: { version, files: [{ p: 'js/ask.js', h: sha-256 }], min: { android, ios } } (min = the oldest app build
 // that can run it). A copy that does not start twice running is dropped by index.html, and the built-in one is used.
 
-export const WEB = '1.0.13';   // this copy's version (tools/live.py writes it, and BUILT in index.html)
+export const WEB = '1.0.16';   // this copy's version (tools/live.py writes it, and BUILT in index.html)
 const SITE = 'https://hariskhan4.github.io/marifah/live/';
 const P = window.Capacitor?.Plugins || {};
 const NATIVE = !!window.Capacitor?.isNativePlatform?.();
