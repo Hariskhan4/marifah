@@ -9,7 +9,7 @@ import { q } from './db.js';
 import { el, push, toast } from './ui.js';
 import { SURAHS } from './data.js';
 import { build, heard, find, follow, findIn } from './recitecore.js';
-import { playPanel, playing, stop as stopPlay } from './player.js';
+import { playPanel, playing, paused, togglePause, stop as stopPlay } from './player.js';
 
 const PLAYB = '<svg viewBox="0 0 24 24" class="rplay"><path d="M8.5 5.5v13l10.5-6.5z"/></svg>';
 const PAUSEB = '<svg viewBox="0 0 24 24" class="rpause"><path d="M8 5.5h3v13H8zM13 5.5h3v13h-3z"/></svg>';
@@ -50,11 +50,12 @@ export function mountRecite(surahScreen) {
   let held = null, wasHeld = false;
   const mode = () => localStorage.getItem('bubble') === 'play' ? 'play' : 'mic';
   const showMode = () => {
-    bubble.classList.toggle('pmode', mode() === 'play'); bubble.classList.toggle('playing', playing());
+    bubble.classList.toggle('pmode', mode() === 'play'); bubble.classList.toggle('playing', playing() && !paused());
     document.documentElement.classList.toggle('micmode', mode() === 'mic');   // the ayahs' play buttons only in play mode
   };
   showMode();
   addEventListener('player', showMode);
+  addEventListener('playword', onPlayWord);
   bubble.addEventListener('pointerdown', () => {
     wasHeld = false;
     held = setTimeout(() => {
@@ -72,7 +73,7 @@ export function mountRecite(surahScreen) {
   bubble.onclick = () => {
     if (wasHeld) { wasHeld = false; return; }
     if (mode() === 'play') {
-      if (playing()) return stopPlay();
+      if (playing()) return togglePause();   // paused, and on again from the same place (stop: the bar's button)
       const scr = topScreen(), sn = +scr?.dataset.surah || 0;
       const top = sn ? [...scr.querySelectorAll('.verse[data-a]')].find(v => v.getBoundingClientRect().bottom > 140) : null;
       return playPanel(top ? +top.dataset.s : sn, top ? +top.dataset.a : 1);
@@ -89,6 +90,7 @@ export function mountRecite(surahScreen) {
     bubble.hidden = !here || !!topScreen()?.querySelector(':scope > .sheet');
     if (!bubble.hidden && !localStorage.getItem('bubble_tip')) bubbleTip(mode());
     if (pill) pill.hidden = bubble.hidden;
+    const pb = document.querySelector('.plbar'); if (pb) pb.hidden = bubble.hidden;
     if (!here && state !== 'off') { log('left', { top: topScreen()?.className || '' }); end(); }
     // Tilawa made ready the first time a Quran screen shows (5 s or so), so the bubble starts at once
     if (here && !twLoading) twLoading = import('./tilawa.js').then(m => m.load()).then(t => (tw = t)).catch(() => null);
@@ -124,10 +126,8 @@ async function begin() {
       sess.subscribe(e => setTimeout(() => { try { onPos(e); } catch (err) { log('poserr', { m: String(err?.message || err).slice(0, 160) }); } }, 0));
       await plugin.start({ hear: false, pcm: true, keep: KEEP() });
     } else {
-      mode = 'whisper';
-      await plugin.load();
-      if (state === 'off') return;
-      await plugin.start({ window: 5, keep: KEEP() });
+      // Whisper's model (qasr.bin, 82 MB) no longer comes with the app (owner 2026-12-10: lighter): without Tilawa, no listening
+      throw new Error('tilawa did not load');
     }
   } catch (e) {
     end();
@@ -136,7 +136,7 @@ async function begin() {
   }
   state = 'find';
   conf = shown = -1; miss = 0; voiced = 0; vlog.length = 0; lastConf = null; rate = 6;
-  quietAt = 0; resumeV = -1; resumeAyah = -1; elsewhere = -1; want = -1; otherAt = -1; goalUntil = 0;
+  quietAt = 0; resumeV = -1; resumeAyah = -1; elsewhere = -1; want = -1; otherAt = -1; aheadAt = -1; backAt = -1; goalUntil = 0;
   startedAt = performance.now();
   slog = { levels: [], events: [] };
   showPill('Listening…', 'Recite any ayah');
@@ -151,10 +151,31 @@ function end() {
   state = 'off';
   bubble.classList.remove('on');
   pill?.remove(); pill = null;
+  unpaint();
+}
+// the lens taken off and the words all bright again
+function unpaint() {
   lens?.remove(); lens = null;
   document.querySelectorAll('.reciting').forEach(x => x.classList.remove('reciting'));
   for (const e of saidEls) e.classList.remove('rsaid', 'rnow');
   saidEls = [];
+}
+
+// ---- a reciter playing (player.js): the lens on the word they are reciting, the screen kept on it, as for the mic ----
+let playTicket = 0;
+async function onPlayWord(e) {
+  if (state !== 'off') return;
+  const d = e.detail, ticket = ++playTicket;
+  if (!d) { unpaint(); return; }
+  const scr = topScreen();
+  if (!scr?._verse || !scr.dataset.surah) return;
+  let btn = null;
+  for (let i = 0; i < 20 && !btn; i++) {
+    btn = scr._verse(d.s, d.a)?.querySelector(`.w[data-w="${d.w}"]`);
+    if (!btn) await new Promise(f => setTimeout(f, 50));
+  }
+  if (!btn || ticket !== playTicket || state !== 'off') return;
+  paint(scr, btn, d.w);
 }
 
 function showPill(title, line) {
@@ -264,9 +285,22 @@ function onPos(e) {
     return;
   }
   otherAt = -1;
-  // on: walked there word by word; back (a phrase said again): at once, but not for one word (it wavers)
-  if (p > shown) goTo(p); else if (p < shown - 1) jump(p);
+  // On a fast reciter Tilawa wavers: a word or two back, then on again, or a guess a few words ahead it takes back. The
+  // lens had followed each, back and forth (in mushaf mode the screen with it). Now:
+  // - on by up to 4 words: at once (walked there quickly)
+  // - on further: when it is locked, or says so twice running (near the same place)
+  // - back: only when it says so twice running (a phrase said again is said for a while; a waver is one event)
+  if (p > shown) {
+    backAt = -1;
+    if (p - shown <= 4 || e.state === 'locked' || (aheadAt >= 0 && Math.abs(p - aheadAt) <= 2)) { aheadAt = -1; goTo(p); }
+    else aheadAt = p;
+    return;
+  }
+  aheadAt = -1;
+  if (p >= shown - 1) { backAt = -1; return; }
+  if (backAt >= 0 && Math.abs(p - backAt) <= 2) { backAt = -1; log('back', { to: p }); jump(p); } else backAt = p;
 }
+let aheadAt = -1, backAt = -1;
 
 // ---- hearings ----
 function onHeard(e) {
@@ -360,7 +394,8 @@ function goTo(p) {
     if (state !== 'follow' || shown >= want) return;
     show(shown + 1);
     const gap = want - shown;
-    if (gap > 0) stepping = setTimeout(step, gap >= 3 ? 90 : gap === 2 ? 140 : 200);
+    // quick enough to keep up with a fast reciter (3 to 4 words a second): the further behind, the quicker
+    if (gap > 0) stepping = setTimeout(step, gap >= 3 ? 55 : gap === 2 ? 90 : 130);
   };
   step();
 }
@@ -385,6 +420,10 @@ async function show(p) {
     if (!btn) await new Promise(f => setTimeout(f, 50));
   }
   if (!btn || ticket !== showing || state !== 'follow') return;
+  paint(scr, btn, w);
+}
+// the word btn (word w of its verse) recited now: the words before it bright, those after dim, the lens on it
+function paint(scr, btn, w) {
   scr.classList.add('reciting');
   // every word before it in the verses shown: recited; it and after: not
   const v = btn.closest('.verse');
@@ -433,6 +472,9 @@ function keepInView(scr, btn, v) {
   }
   const top = H * 0.08, foot = H - 150;                 // the bubble and the pill cover the foot
   if (rowTop >= at + top && need <= at + foot) return;
+  // the line still wholly on the screen, only near its top: left there (moving the page up for it, then down again for
+  // the next word, had sent the screen back and forth)
+  if (rowTop >= at - 2 && rowTop < at + top && need <= at + foot) return;
   // the line near the top (a fifth down), unless the next ayah's first words need it higher; never the line out of sight
   const hi = rowTop - top, lo = need - foot;
   let to = Math.min(Math.max(rowTop - H * 0.2, lo), hi);

@@ -1,9 +1,9 @@
 {
-"version": "1.0.12",
+"version": "1.0.13",
 "files": [
 {
 "p": "js/ask.js",
-"h": "cd00acd41c238505d133674c3154adc5ba9143a38cd439addb440fb9f1624502"
+"h": "8163a9ef8ab42ac0d9f8f7365717e95ee4dd424219b223e82c4f985eb445eac8"
 },
 {
 "p": "js/benefits.js",
@@ -43,11 +43,11 @@
 },
 {
 "p": "js/legal.js",
-"h": "b5a0c4ab3c79b380f5b8ba153c0d15ea210d413fe9b7a734e57750632f06463b"
+"h": "096dca6644a0036a4913a39e3448e93e92b3486f8ccd13870257f9ce6428a67c"
 },
 {
 "p": "js/live.js",
-"h": "d66b308dfb23d0d72355428ee489cb3b9da23da3725fc30d27a551b0a91bed06"
+"h": "10cff9c956bfdc080416dd0459ffbf8e2f394c3c94bc55117ec91449236c2265"
 },
 {
 "p": "js/llm.js",
@@ -59,11 +59,11 @@
 },
 {
 "p": "js/mind.js",
-"h": "1973ca8bd0ceaed03677d3c829b5ca24b842d3b6ab1242fb29b4fdb66310196d"
+"h": "f1ec19bc2d2392e78d3e0e7901a2f9ec2b2041a027fa556e3001929a66b87f14"
 },
 {
 "p": "js/mindworker.js",
-"h": "5fdb232cac32d202dd858335e54961e97934c30c7e436f041986fbd0d6c467d9"
+"h": "a0319aa54caa4aafd91e0c500e3610cc4dc2263b76de69ec3dc4032a490b67af"
 },
 {
 "p": "js/narrfix.js",
@@ -75,7 +75,7 @@
 },
 {
 "p": "js/ownkey.js",
-"h": "dee87af8be5b7bfac708b9d34c4dd6a8ee26f4f31394ea2c3e5f554e142df882"
+"h": "af488bb7a217f7ba02f501db9f1304025ee91db47f5ca00a18bc7dc7f91bfa50"
 },
 {
 "p": "js/player.js",
@@ -91,7 +91,7 @@
 },
 {
 "p": "js/recite.js",
-"h": "83792b03d5f5336d4ffc814e03c276f1f20416842687a9f988555e043b9957a2"
+"h": "b14c233947cca1f4227a08e95b915093736bdec207d39f43e361def539368e56"
 },
 {
 "p": "js/recitecore.js",
@@ -99,11 +99,11 @@
 },
 {
 "p": "js/search.js",
-"h": "65b1a3ef1666a5fe2b1f6c7fe0e003eaba9b8cb483a785c2fcd6c4a417059317"
+"h": "4445392d66fe47ae1c3ef23e36e157d670af61d0b0dab02350ce043170d5f13e"
 },
 {
 "p": "js/settings.js",
-"h": "3424b0f62fe13937f9dd31771dfd84c949b0bdc3e5876e97273ec137d3e88f59"
+"h": "522457fc0e8bc7399d8057cc6e8cd0670589d71211c3a41261c34587f9a4ca3d"
 },
 {
 "p": "js/share.js",
@@ -139,7 +139,7 @@
 },
 {
 "p": "css/app.css",
-"h": "810e990654f684ab268f0c07a3d76abd7b180e40a29ddfde31adce4815a20b9e"
+"h": "f116fd795df479c5f3dd5f3235df0ba099eb8d8c7ebc49f6500be5cab7f6a892"
 },
 {
 "p": "css/fonts.css",

@@ -49,14 +49,16 @@ function warmQuran() {
 
 async function start() {
   const stackEl = document.getElementById('stack');
-  const wait = el('<div class="empty" style="margin-top:40vh">Preparing Marifah…</div>');
+  // while the books open: Marifah's name, in its calligraphy, breathing softly
+  const wait = el('<div class="splash"><span class="brandar">معرفة</span><small></small></div>');
   stackEl.append(wait);
   try {
     await open();
     await setupUser();
     await load();
   } catch (e) {
-    wait.textContent = 'Could not open the books: ' + e.message;
+    wait.classList.add('failed');
+    wait.querySelector('small').textContent = 'Could not open the books: ' + e.message;
     return;
   }
   wait.remove();

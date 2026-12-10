@@ -47,13 +47,15 @@ export function gradeClass(grade) {
 }
 
 /** A hadith's grade pill: the first grader's word, its colour by meaning. Bukhari and Muslim say their book. */
-export function gradePill(h) {
+// short: just the grade's words ("Sahih", "Hasan Sahih"), its reasons left for the hadith's page
+export function gradePill(h, short = false) {
   const gs = JSON.parse(h.grades || '[]');
   if (!gs.length) return h.book === 'bukhari' || h.book === 'muslim' ? '<span class="grade">Sahih collection</span>' : '';
   const g = (gs.find(x => /albani/i.test(x.name)) || gs[0]).grade;
   const low = g.toLowerCase();
   const cls = /da.?if|weak|munkar|mawdu|fabricat|shadh/.test(low) ? 'bad' : /hasan/.test(low) && !/sahih/.test(low) ? 'mid' : '';
-  return `<span class="grade ${cls}">${esc(g.length > 22 ? g.slice(0, 20) + '…' : g)}</span>`;
+  const word = short ? (g.match(/^\s*((?:sahih|saheeh|hasan|da.?if|weak|munkar|mawdu\S*|shadh)(?:\s+(?:sahih|saheeh|hasan|li\s*ghairihi|lighairihi))?)/i)?.[1] || g) : g;
+  return `<span class="grade ${cls}">${esc(word.length > 22 ? word.slice(0, 20) + '…' : word)}</span>`;
 }
 
 export const gradesLine = h => JSON.parse(h.grades || '[]').map(g => `${esc(g.name)}: ${esc(g.grade)}`).join(' · ');

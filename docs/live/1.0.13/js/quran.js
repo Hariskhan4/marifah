@@ -8,7 +8,7 @@ import { exportScreen } from './export.js';
 import { benefitSheet, hasBenefit } from './benefits.js';
 import { PAGE, JUZ, SAJDA } from './quranmeta.js';
 import { playAyah, playingKey } from './player.js';
-import { tajweedOn, loadTajweed, colourWord, GROUPS } from './tajweed.js';
+import { tajweedOn, loadTajweed, colourWord, groups, tajweedStyle } from './tajweed.js';
 import { tafsirScreen } from './tafsir.js';
 
 // Where an ayah (s*1000+a) falls among the starts of Tanzil's pages or juz (quranmeta.js): 1-based
@@ -81,6 +81,9 @@ export function surahScreen(n, at = 0) {
   const blocks = [];          // in order, top to bottom
   const setMushaf = on => { s.node.classList.toggle('mushaf', on); s.head.querySelector('[data-mushaf]').classList.toggle('on', on); };
   setMushaf(localStorage.getItem('mushaf') === '1');
+  // the English under each word, and the ayah's translation: each may be turned off (the Reading panel)
+  s.node.classList.toggle('nowbw', localStorage.getItem('wbw') === '0');
+  s.node.classList.toggle('notr', localStorage.getItem('trans') === '0');
   s.head.querySelector('[data-mushaf]').onclick = () => readingSheet(s, setMushaf);
   let headOf = 0;
   const setHead = sn => {
@@ -210,27 +213,61 @@ function readingSheet(s, setMushaf) {
   const box = sheet(`<div class="wtop"><div><b>Reading</b><span>How the Quran is shown</span></div></div>
     <label class="kcard swrow" style="margin:12px 0 8px;flex-direction:row"><div class="t"><b>Mushaf</b><span>The Arabic alone, flowing as on a page</span></div>
       <input type="checkbox" class="sw" data-k="mushaf"${mush ? ' checked' : ''}></label>
+    <label class="kcard swrow" style="margin:0 0 8px;flex-direction:row"><div class="t"><b>Word by word</b><span>The meaning under each Arabic word</span></div>
+      <input type="checkbox" class="sw" data-k="wbw"${s.node.classList.contains('nowbw') ? '' : ' checked'}></label>
+    <label class="kcard swrow" style="margin:0 0 8px;flex-direction:row"><div class="t"><b>Translation</b><span>The ayah in English under it</span></div>
+      <input type="checkbox" class="sw" data-k="trans"${s.node.classList.contains('notr') ? '' : ' checked'}></label>
     <label class="kcard swrow" style="margin:0 0 14px;flex-direction:row"><div class="t"><b>Tajweed colours</b><span>Letters coloured by how they are recited</span></div>
       <input type="checkbox" class="sw" data-k="tajweed"${tajweedOn() ? ' checked' : ''}></label>
+    <div class="tjstyle seg2"><button data-st="simple">Simple<small>6 rules of ن, م and the bounce</small></button><button data-st="full">Full<small>14, with the stretches and silent letters</small></button></div>
     <div class="tjhead">What the colours mean</div>
-    <div class="tjkey">${GROUPS.map(g => `<div class="tjrow"><i style="background:${g.c}"></i><div class="tjt"><b style="color:${g.c}">${arIn(g.name)}</b><span>${arIn(g.how)}</span></div>
-      <div class="tjex"><div class="ar" dir="rtl">${esc(g.ex[0])}<tj style="color:${g.c}">${esc(g.ex[1])}</tj>${esc(g.ex[2])}</div><small>${esc(g.say)}</small></div></div>`).join('')}</div>
+    <div class="tjkey"></div>
     <div class="tnote" style="margin-top:12px">Marked by a program (cpfair/quran-tajweed). Learn tajweed from a teacher.</div>`);
+  // the key: a card a rule, its colour, its Arabic name, how it is said with its letters in its colour, a word to show it
+  const key = () => {
+    box.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === tajweedStyle()));
+    box.querySelector('.tjkey').innerHTML = groups().map(g => `<div class="tjcard" style="--c:${g.c}">
+      <div class="tjh"><i></i><b>${arIn(g.name)}</b><span class="ar">${esc(g.ar || '')}</span></div>
+      <p>${esc(g.how).replace(/[؀-ۿ](?:[؀-ۿ ]*[؀-ۿ])?/g, m => `<bdi class="al">${m}</bdi>`)}</p>
+      <div class="tjeg"><div class="ar" dir="rtl">${esc(g.ex[0])}<tj>${esc(g.ex[1])}</tj>${esc(g.ex[2])}</div><small>${esc(g.say)}</small></div></div>`).join('');
+  };
+  key();
+  // the words drawn so far coloured again (or plain) in place
+  const recolour = on => {
+    for (const w of s.body.querySelectorAll('.verse .w')) {
+      const v = w.closest('.verse'), ar = w.querySelector('.ar');
+      ar.innerHTML = on ? colourWord(+v.dataset.s, +v.dataset.a, +w.dataset.w, ar.textContent) : esc(ar.textContent);
+    }
+  };
+  box.querySelector('.tjstyle').onclick = e => {
+    const b = e.target.closest('[data-st]');
+    if (!b) return;
+    localStorage.setItem('tajweed_style', b.dataset.st);
+    key();
+    if (tajweedOn()) recolour(true);
+  };
   box.querySelector('[data-k="mushaf"]').onchange = e => {
     const v = [...s.body.querySelectorAll('.verse')].find(x => x.getBoundingClientRect().bottom > 120);
     localStorage.setItem('mushaf', e.target.checked ? '1' : '0');
     setMushaf(e.target.checked);
     v?.scrollIntoView({ block: 'start' });
   };
+  // the place reading kept while the cards grow or shrink
+  const keepPlace = fn => {
+    const v = [...s.body.querySelectorAll('.verse')].find(x => x.getBoundingClientRect().bottom > 120);
+    const y = v?.getBoundingClientRect().top;
+    fn();
+    if (v) s.body.scrollTop += v.getBoundingClientRect().top - y;
+  };
+  for (const [k, cls] of [['wbw', 'nowbw'], ['trans', 'notr']]) box.querySelector(`[data-k="${k}"]`).onchange = e => {
+    localStorage.setItem(k, e.target.checked ? '1' : '0');
+    keepPlace(() => document.querySelectorAll('.screen[data-surah]').forEach(x => x.classList.toggle(cls, !e.target.checked)));
+  };
   box.querySelector('[data-k="tajweed"]').onchange = async e => {
     const on = e.target.checked;
     localStorage.setItem('tajweed', on ? '1' : '0');
     if (on && !(await loadTajweed())) { toast('Could not load the colours'); e.target.checked = false; localStorage.setItem('tajweed', '0'); return; }
-    // the words drawn so far coloured (or not) in place
-    for (const w of s.body.querySelectorAll('.verse .w')) {
-      const v = w.closest('.verse'), ar = w.querySelector('.ar');
-      ar.innerHTML = on ? colourWord(+v.dataset.s, +v.dataset.a, +w.dataset.w, ar.textContent) : esc(ar.textContent);
-    }
+    recolour(on);
   };
 }
 
@@ -313,7 +350,17 @@ async function sayWord(s, a, w, btn) {
 // ---- The word's sheet ----
 // Opens on the word itself: its meaning, root, dictionary form and grammar. A list (where the root or the word
 // comes, the words made from the root) opens only when its row is tapped, with a way back to the word.
-async function wordSheet(s, a, w, done) {
+/** The same sheet for a root or a word asked about in Ask (no word tapped): the word's first place in the Quran stands
+ *  for it (its form, meaning and sound), the place and its grammar left out. lemma: the dictionary form, if known. */
+export async function rootWordSheet(root, lemma) {
+  const x = (lemma && await one('SELECT s, a, w FROM word WHERE lemma=? ORDER BY s, a, w LIMIT 1', [lemma]))
+    || await one(`SELECT s, a, w FROM word WHERE lemma=(SELECT lemma FROM lemma WHERE root=? ORDER BY words DESC LIMIT 1) ORDER BY s, a, w LIMIT 1`, [root])
+    || await one('SELECT s, a, w FROM word WHERE root=? ORDER BY s, a, w LIMIT 1', [root]);
+  if (!x) { toast('Not found in the Quran'); return; }
+  return wordSheet(x.s, x.a, x.w, () => {}, true);
+}
+
+async function wordSheet(s, a, w, done, asked = false) {
   const wd = await one('SELECT * FROM word WHERE s=? AND a=? AND w=?', [s, a, w]);
   const [rt, lm, fam] = await Promise.all([
     wd.root ? one('SELECT * FROM root WHERE root=?', [wd.root]) : null,
@@ -362,7 +409,7 @@ async function wordSheet(s, a, w, done) {
     box.onBack = null;
     box.classList.remove('full');
     pane.innerHTML = `
-      <div class="wbig"><div class="ar">${esc(wd.ar)}</div><b>${esc(wd.en || '')}</b><span>${s}:${a} · word ${w}</span>
+      <div class="wbig"><div class="ar">${esc(wd.ar)}</div><b>${esc(wd.en || '')}</b><span>${asked ? `First in the Quran at ${s}:${a}` : `${s}:${a} · word ${w}`}</span>
         <button class="wsay" aria-label="Hear the word"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="w1" d="M16 9.5a3.5 3.5 0 0 1 0 5"/><path class="w2" d="M18.5 7a7 7 0 0 1 0 10"/></svg></button></div>
       <div class="wcard">
         ${wd.root ? `<button class="wrow" data-k="root"><div class="l"><small>Root</small>
@@ -376,7 +423,7 @@ async function wordSheet(s, a, w, done) {
         ${fam.length > 1 ? `<button class="wrow" data-k="fam"><div class="l"><small>From the same root</small>
             <div class="fampeek">${fam.slice(0, 3).map(f => `<span class="arn">${esc(f.form)}</span>`).join('')}</div></div>
             <div class="r"><b>${fam.length}</b><span>words</span></div>${chev}</button>` : ''}
-        <div class="wrow"><div class="l"><small>Grammar</small><div class="gram">${esc(grammar(wd.grammar, wd.pos))}</div></div></div>
+        ${asked ? '' : `<div class="wrow"><div class="l"><small>Grammar</small><div class="gram">${esc(grammar(wd.grammar, wd.pos))}</div></div></div>`}
         ${wd.root ? '' : '<div class="wrow"><div class="l"><small>Root</small><div class="gram">None: a particle or a name</div></div></div>'}
       </div>
       <div class="tnote">Roots and grammar: Quranic Arabic Corpus. Word meanings and recitation: Quran Foundation (Quran.com).</div>`;

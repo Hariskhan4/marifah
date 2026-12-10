@@ -203,7 +203,8 @@ export function closeSheet(force = false) {
 export function toast(text) {
   const t = el(`<div class="toast">${esc(text)}</div>`);
   document.getElementById('app').append(t);
-  setTimeout(() => t.remove(), 1800);
+  // long enough to read: 2.5 s, longer for a longer line
+  setTimeout(() => t.remove(), Math.max(2500, text.length * 65));
 }
 
 /** Draws a long list a piece at a time as it is scrolled to. */

@@ -8,7 +8,7 @@ const SYSTEM = 'You pick which hadith or Quran verses a person is looking for. Y
   + 'not one that only shares some words or a nearby subject. Best first, at most 5, separated by commas. If none is, answer 0, '
   + 'then on a new line WORDS: and a short English search (3 to 6 words) in the words such a hadith or verse itself would use '
   + '(the plain act or thing it names, as a translation of it would say it).';
-const MOST = 30, TEXT = 700, Q = 300;
+const MOST = 50, TEXT = 700, Q = 300;
 
 export const ownKey = () => localStorage.getItem('own_claude_key') || '';
 export const setOwnKey = k => k ? localStorage.setItem('own_claude_key', k) : localStorage.removeItem('own_claude_key');
@@ -51,6 +51,31 @@ export async function rankOwn(data) {
   const line = nums.trim().split('\n').filter(l => /^[\d,\s]+$/.test(l.trim())).pop() ?? nums;
   const best = [...new Set((line.match(/\d+/g) || []).map(Number).filter(n => n >= 1 && n <= texts.length).map(n => n - 1))].slice(0, 8);
   return { best, words: best.length ? '' : words };
+}
+
+// Haiku names the texts it knows the question means, as it knows them: references and a few words of their Arabic.
+// Nothing it says is shown: Ask looks each one up in the books and puts what it finds among the texts Haiku then picks
+// from (rankOwn), so a reference it has wrong finds nothing or a text that is not picked.
+const NAME_SYSTEM = 'A person is looking for a hadith or Quran verse. Name the texts they mean, as you know them. '
+  + 'refs: up to 6 references, hadith as book:number in sunnah.com numbering (book one of bukhari, muslim, abudawud, tirmidhi, '
+  + 'nasai, ibnmajah, malik, ahmad, adab, riyadussalihin, mishkat, bulugh, nawawi40, qudsi40, shamail), Quran verses as surah:ayah. '
+  + 'arabic: up to 3 short exact phrases (3 to 6 words) from the Arabic wording of those texts. '
+  + 'If you do not know which texts they mean, give empty lists.';
+const NAME_FORMAT = { type: 'json_schema', schema: { type: 'object', additionalProperties: false, required: ['refs', 'arabic'],
+  properties: { refs: { type: 'array', items: { type: 'string' } }, arabic: { type: 'array', items: { type: 'string' } } } } };
+
+/** The texts Haiku would name for a question: { refs: [...], arabic: [...] }, or null (no key, a failure). */
+export async function nameOwn(question) {
+  const key = ownKey();
+  const q = String(question || '').slice(0, Q).trim();
+  if (!key || !q) return null;
+  const r = await post(key, {
+    model: 'claude-haiku-5-5', max_tokens: 400, system: NAME_SYSTEM,
+    thinking: { type: 'disabled' }, output_config: { format: NAME_FORMAT },
+    messages: [{ role: 'user', content: q }],
+  }, 10000);
+  if (r.status !== 200 || r.body.stop_reason !== 'end_turn') return null;
+  try { return JSON.parse((r.body.content || []).filter(b => b.type === 'text').map(b => b.text).join('')); } catch { return null; }
 }
 
 /** Whether a key works: one tiny call (a fraction of a cent). -> '' when it does, else why not, in words. */

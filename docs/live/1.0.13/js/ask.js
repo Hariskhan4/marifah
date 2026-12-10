@@ -9,7 +9,7 @@ import { ownKey } from './ownkey.js';
 import { keyHowScreen } from './legal.js';
 import { SURAHS, bookName, gradePill, rootLatin, rootSpaced, termsIn, termChips, gradeClass } from './data.js';
 import { readWords, markerOf, marked, distance, searchScreen } from './search.js';
-import { scorer, nearest, loadMind } from './mind.js';
+import { scorer, nearest, loadMind, mindReady, mindCard } from './mind.js';
 import { canWrite, write, warmUp, fitToShow } from './llm.js';
 import { narrFix, withIbnHajar, markOf, MARKS } from './narrfix.js';
 
@@ -214,6 +214,8 @@ function near(text, groups) {
   return best > 40 ? 0 : 6 * (1 - best / 40);
 }
 
+// A text as search reads it (db.js plain: what the search index was made from; the index keeps no copy of it)
+const withText = (rows, field) => { for (const r of rows) r.ftxt = plain(r[field] || ''); return rows; };
 const groupQ = (g, col) => g.as.map(a => `${col}:${a}${a.length > 3 ? '*' : ''}`).join(' OR ');   // a short word whole: sad* would be Sa'd
 const hasGroup = (text, g) => g.as.some(a => (' ' + text + ' ').includes(' ' + a + (a.length > 3 ? '' : ' ')));
 
@@ -233,8 +235,8 @@ async function findHadith(topic, only = {}, text = '') {
   const { col, groups } = topic;
   const sc = text ? await meaningFor(text) : null;
   const inBook = only.book ? ' AND h.book=?' : '', bk = only.book ? [only.book] : [];
-  let rows = !groups.length ? [] : await q(`SELECT f.${col} AS ftxt, h.* FROM hadith_fts f JOIN hadith h ON h.id=f.docid WHERE hadith_fts MATCH ?${inBook} LIMIT 400`,
-    [groups.map(g => groupQ(g, col)).join(' '), ...bk]);
+  let rows = !groups.length ? [] : await q(`SELECT h.* FROM hadith_fts f JOIN hadith h ON h.id=f.docid WHERE hadith_fts MATCH ?${inBook} LIMIT 400`,
+    [groups.map(g => groupQ(g, col)).join(' '), ...bk]).then(r => withText(r, col));
   let all = true;
   if (sc) {   // the nearest in meaning, words or no words
     const seen = new Set(rows.map(r => r.id));
@@ -246,8 +248,8 @@ async function findHadith(topic, only = {}, text = '') {
   }
   if (rows.length < 3 && groups.length > 1) {
     all = false;
-    const more = await q(`SELECT f.${col} AS ftxt, h.* FROM hadith_fts f JOIN hadith h ON h.id=f.docid WHERE hadith_fts MATCH ?${inBook} LIMIT 600`,
-      [groups.map(g => groupQ(g, col)).join(' OR '), ...bk]);
+    const more = await q(`SELECT h.* FROM hadith_fts f JOIN hadith h ON h.id=f.docid WHERE hadith_fts MATCH ?${inBook} LIMIT 600`,
+      [groups.map(g => groupQ(g, col)).join(' OR '), ...bk]).then(r => withText(r, col));
     const need = Math.max(2, Math.ceil(groups.length / 2));
     const seen = new Set(rows.map(r => r.id));
     rows = rows.concat(more.filter(r => !seen.has(r.id) && groups.filter(g => hasGroup(r.ftxt, g)).length >= need));
@@ -265,8 +267,8 @@ async function findHadith(topic, only = {}, text = '') {
 
 async function findVerses(topic, text = '') {
   const { col, groups } = topic;
-  let rows = !groups.length ? [] : await q(`SELECT f.${col} AS ftxt, a.s, a.a, a.uthmani, a.en FROM ayah_fts f JOIN ayah a ON a.s*1000+a.a=f.docid WHERE ayah_fts MATCH ? LIMIT 300`,
-    [groups.map(g => groupQ(g, col)).join(' ')]);
+  let rows = !groups.length ? [] : await q(`SELECT a.s, a.a, a.uthmani, a.en FROM ayah_fts f JOIN ayah a ON a.s*1000+a.a=f.docid WHERE ayah_fts MATCH ? LIMIT 300`,
+    [groups.map(g => groupQ(g, col)).join(' ')]).then(r => withText(r, col === 'ar' ? 'uthmani' : 'en'));
   const sc = text ? await meaningFor(text) : null;
   if (sc) {
     const seen = new Set(rows.map(r => r.s * 1000 + r.a));
@@ -325,6 +327,47 @@ export async function answer(text, last) {
 // nothing: only the order changes. Offline, switched off in Settings, or any failure: this order, at once.
 // Tested on 93 questions (data/eval/haikutest.py): right first 47% -> 59%, in the first 5 72% -> 81%, ~$0.0004 each.
 const rankedBefore = new Map();   // question -> the keys picked, this visit: "More" and a question asked again cost nothing
+const pooledBefore = new Map();   // question -> the texts Haiku was shown, by key ('h' + id, 'a' + s*1000+a), found or not by words
+
+// The texts Haiku names for a question (ownkey.js nameOwn), looked up here: a reference by its number, an Arabic phrase
+// in the hadith's own words (found in at most 15, or it says too little). -> [[key, row]], only what the books hold
+async function namedTexts(text, where, only) {
+  const said = await (await import('./ownkey.js')).nameOwn(text).catch(() => null);
+  if (!said) return [];
+  const out = [];
+  for (const r of (said.refs || []).slice(0, 6)) {
+    const x = String(r).toLowerCase().replace(/\s+/g, ''), v = x.match(/^(\d{1,3}):(\d{1,3})$/), h = x.match(/^([a-z0-9]+):(\d+)([a-z]?)$/);
+    if (v && where !== 'hadith') {
+      const row = await one('SELECT s, a, uthmani, en FROM ayah WHERE s=? AND a=?', [+v[1], +v[2]]);
+      if (row) out.push(['a' + (row.s * 1000 + row.a), row]);
+    } else if (h && where !== 'quran') {
+      const row = await one('SELECT * FROM hadith WHERE sref=?', [x]) || await one('SELECT * FROM hadith WHERE book=? AND n=?', [h[1], +h[2]]);
+      if (row) out.push(['h' + row.id, row]);
+    }
+  }
+  if (where !== 'quran') for (const p of (said.arabic || []).slice(0, 3)) {
+    const w = plain(p).split(' ').filter(Boolean);
+    if (w.length < 2) continue;
+    const rows = await q('SELECT h.* FROM hadith_fts f JOIN hadith h ON h.id=f.docid WHERE hadith_fts MATCH ? LIMIT 16', [`"${w.join(' ')}"`]);
+    if (rows.length <= 15) rows.forEach(row => out.push(['h' + row.id, row]));
+  }
+  return out.filter(([k, row]) => k[0] === 'a' || ((!only.book || row.book === only.book) && (!only.sahih || isSahih(row))));
+}
+
+// The meaning search's own nearest, kept apart from the words' (what it finds can be lost under texts that only share
+// words with the question: tested, data/eval/pipetest.mjs, 76 of 94 questions had a right text in the merged 30, 80 in
+// the meaning search's own 30). -> [[key, row]]
+async function nearestTexts(text, where, only, k = 30) {
+  const nr = await nearest(text, where === 'hadith' ? 'h' : where === 'quran' ? 'a' : '', only.book ? 200 : k).catch(() => []);
+  const hs = nr.filter(x => x.kind === 'h').map(x => x.id), as = nr.filter(x => x.kind === 'a').map(x => x.id);
+  const hrow = new Map((hs.length ? await q(`SELECT * FROM hadith WHERE id IN (${hs.join(',')})`) : []).map(h => [h.id, h]));
+  const arow = new Map((as.length ? await q(`SELECT s, a, uthmani, en FROM ayah WHERE s*1000+a IN (${as.join(',')})`) : []).map(v => [v.s * 1000 + v.a, v]));
+  return nr.map(x => x.kind === 'h' ? ['h' + x.id, hrow.get(x.id)] : ['a' + x.id, arow.get(x.id)])
+    .filter(([key, row]) => row && (key[0] === 'a' || ((!only.book || row.book === only.book) && (!only.sahih || isSahih(row))
+      && !(FILTER_SHORT(row)))))
+    .slice(0, k);
+}
+const FILTER_SHORT = h => FILLER.test(h.en || '') && (h.en || '').length < 400;
 export const onlineCheckOn = () => localStorage.getItem('online_rank') !== '0';
 const trimmed = t => {
   const w = (t || '').replace(/^(Narrated [^:]{2,80}:|It was narrated (from|that) [^:]{2,80}?(that|said)[:,]?)\s*/, '').split(/\s+/);
@@ -333,6 +376,7 @@ const trimmed = t => {
 // The online check's answer: { hrows, vrows } put in Haiku's order; { none: true, words } when nothing it was shown fits
 // (words: a search in the texts' own words, to search again with); { why } when it was not asked or did not answer.
 async function onlineOrder(o, where, hrows, vrows, more, key0) {
+  globalThis.__askSeen?.(where, hrows, vrows);   // tests only (data/eval/pipetest.mjs): what Haiku would be shown
   if (!onlineCheckOn() && !o.force) return { why: 'off' };
   const key = key0 || [where, o.book || '', o.sahih ? 1 : 0, o.text].join('|');
   let picked = rankedBefore.get(key);
@@ -340,9 +384,16 @@ async function onlineOrder(o, where, hrows, vrows, more, key0) {
     if (more) return { why: 'more' };
     if (!navigator.onLine) return { why: 'offline' };
     if (!(await import('./ownkey.js')).ownKey()) return { why: 'nokey' };
-    const hs = hrows.slice(0, where === 'hadith' ? 30 : where === 'quran' ? 0 : 20);
-    const vs = vrows.slice(0, where === 'quran' ? 30 : where === 'hadith' ? 0 : 10);
-    const items = [...hs.map(h => ['h', h.id, h.en || h.ar]), ...vs.map(v => ['a', v.s * 1000 + v.a, v.en])];
+    // shown to Haiku: what it named itself and the books hold, the meaning search's own 30, then the best 10 of words and
+    // meaning together; 45 at most
+    const only = { book: o.book, sahih: o.sahih };
+    const [named, near] = await Promise.all([namedTexts(o.text, where, only), nearestTexts(o.text, where, only)]);
+    const hs = hrows.slice(0, where === 'hadith' ? 10 : where === 'quran' ? 0 : 7);
+    const vs = vrows.slice(0, where === 'quran' ? 10 : where === 'hadith' ? 0 : 3);
+    const pool = new Map([...named, ...near, ...hs.map(h => ['h' + h.id, h]), ...vs.map(v => ['a' + (v.s * 1000 + v.a), v])]
+      .filter(([key], i, all) => all.findIndex(([k2]) => k2 === key) === i).slice(0, 45));
+    pooledBefore.set(key, pool);
+    const items = [...pool].map(([k, row]) => k[0] === 'h' ? ['h', row.id, row.en || row.ar] : ['a', row.s * 1000 + row.a, row.en]);
     if (items.length < 2) return { why: 'few' };
     try {
       const data = { q: o.text, texts: items.map(([k, , t]) => ({ k, t: trimmed(t) })) };
@@ -355,8 +406,12 @@ async function onlineOrder(o, where, hrows, vrows, more, key0) {
     } catch (e) { console.warn('online check', e); return { why: 'failed' }; }
   }
   if (picked.none) return picked;
+  const pool = pooledBefore.get(key) || new Map();
   const first = (rows, k, idOf) => {
     const at = new Map(picked.map((p, n) => [p, n]));
+    // picked but not found by Ask's own search (named by Haiku, or found by meaning alone): brought in
+    const have = new Set(rows.map(r => k + idOf(r)));
+    rows = [...rows, ...picked.filter(p => p[0] === k && !have.has(p) && pool.has(p)).map(p => pool.get(p))];
     const up = rows.filter(r => at.has(k + idOf(r))).sort((a, b) => at.get(k + idOf(a)) - at.get(k + idOf(b)));
     return [...up, ...rows.filter(r => !at.has(k + idOf(r)))];
   };
@@ -713,9 +768,17 @@ async function rootCard(r) {
     q(`SELECT l.lemma, l.words, (SELECT en FROM word x WHERE x.lemma=l.lemma GROUP BY en ORDER BY count(*) DESC LIMIT 1) AS en
        FROM lemma l WHERE l.root=? ORDER BY l.words DESC LIMIT 6`, [r.root])]);
   const c = el(`<div class="rootcard"><div class="r1"><span class="more">Root · ${esc(rootLatin(r.root))}</span><div class="big">${esc(rootSpaced(r.root))}</div></div>
-    <div class="rsay">${r.english ? `The Arabic most often translated "<b>${esc(r.word)}</b>"` : `<b class="${AR.test(r.word) ? 'arn' : ''}">${esc(r.word)}</b>`} comes from the root
+    <div class="rsay">${r.english ? `The Arabic most often translated "<b>${esc(r.word)}</b>"` : `<b class="${AR.test(r.word) ? 'arn' : ''}">${esc(AR.test(r.word) && r.lemma ? r.lemma : r.word)}</b>`} comes from the root
       <b class="arn">${esc(rootSpaced(r.root))}</b>. Its words come <b>${num(rt.words)} times</b> in the Quran.</div>
-    <div class="forms">${forms.map(f => `<div><span class="ar">${esc(f.lemma)}</span> ${esc(f.en || '')} · ${f.words}</div>`).join('')}</div></div>`);
+    <div class="forms">${forms.map(f => `<button data-l="${esc(f.lemma)}" data-k="${f.words}"><span class="ar">${esc(f.lemma)}</span> ${esc(f.en || '')} · ${f.words}</button>`).join('')}</div>
+    <div class="rgo">Meaning, dictionary form and family<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div></div>`);
+  // tapped: the word's sheet, as a word tapped in a surah (root, dictionary form, family, each opening its verses); a
+  // word made from the root, tapped: that word's sheet
+  c.onclick = async e => {
+    const { rootWordSheet } = await import('./quran.js');
+    const f = e.target.closest('[data-l]');
+    rootWordSheet(r.root, f ? f.dataset.l : r.lemma);
+  };
   return c;
 }
 async function narratorCard(id) {
@@ -815,7 +878,7 @@ function askHow() {
     <div class="tnote" style="font-size:14px;line-height:1.55">It finds hadith, verses, words and narrators on your phone, no internet needed.
       Only what is in the books; no rulings.</div>
     <div class="tnote" style="font-size:14px;line-height:1.55;margin-top:8px">${key ? 'Your Claude key is saved: Claude picks the text you mean, for more accurate results (Settings › API key).'
-      : 'For more accurate results, add your own Claude key in Settings › API key: Claude then picks the text you mean. Every $1 is about 2,500 questions, some 80 a day for a month.'}</div>
+      : 'For more accurate results, add your own Claude key in Settings › API key: Claude then picks the text you mean. Every $1 is about 1,400 questions, some 45 a day for a month.'}</div>
     <div class="bar2" style="padding:0;margin-top:14px"><button class="btn" data-later>${key ? 'Close' : 'Later'}</button>${key ? '' : '<button class="btn gold" data-how>How to get a key</button>'}</div>`);
   box.previousElementSibling?.classList.add('clear');   // the screen stays as it is behind it
   box.querySelector('[data-later]').onclick = () => closeSheet(true);
@@ -841,6 +904,8 @@ export function askScreen() {
     if (!localStorage.getItem('ask_intro') && !ownKey()) { localStorage.setItem('ask_intro', '1'); setTimeout(askHow, 400); }
     const ex = el(`<div class="sugg wrap">${EXAMPLES.map(e => `<button data-chip="${esc(e)}">${esc(e)}</button>`).join('')}</div>`);
     s.body.append(ex);
+    // search by meaning not on the phone yet: offered here (mind.js)
+    if (!mindReady()) s.body.append(mindCard());
   };
   const scrollEnd = () => requestAnimationFrame(() => { s.body.scrollTop = s.body.scrollHeight; });
   const addQ = text => { s.body.querySelector('.askhi')?.remove(); s.body.querySelector('.sugg.wrap')?.remove(); const e = el(`<div class="q">${esc(text)}</div>`); s.body.append(e); return e; };
@@ -932,7 +997,7 @@ export function askScreen() {
 
 /** Past chats: a panel from the left, newest first by day, searchable; × deletes (a second tap to be sure). */
 async function chatsPanel(s, open, fresh, current) {
-  const dim = el('<div class="dim"></div>');
+  const dim = el('<div class="dim sdim"></div>');
   const side = el(`<div class="side"><button class="newc">+ New chat</button>
     <div class="s2">${icon('find')}<input placeholder="Search chats"></div><div class="chl"></div></div>`);
   s.node.append(dim, side);
