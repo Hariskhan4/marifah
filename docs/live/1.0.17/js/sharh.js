@@ -26,7 +26,8 @@ async function part(book, k) {
     const kept = await c?.match(url);
     if (kept) return kept.json();
     const r = await fetch(url);
-    if (r.status === 404) return { seg: {}, of: {} };
+    // every hundred with a commentary has its file: one not found is not on the site yet (or the site's address
+    // failed), said so and not kept, never taken for "no commentary"
     if (!r.ok) throw new Error('HTTP ' + r.status);
     await c?.put(url, r.clone()).catch(() => {});
     return r.json();
@@ -72,7 +73,8 @@ export function sharhScreen(h) {
     try { c = await commentaryOf(book, n); }
     catch (e) {
       if (me !== seq) return;
-      sc.body.innerHTML = `<div class="sharhwait"><b>No connection</b>The commentary on this hadith comes from Marifah's site the first time it is opened, then stays on your phone.<button class="btn gold" data-again>Try again</button></div>`;
+      const missing = /HTTP 404/.test(e.message);
+      sc.body.innerHTML = `<div class="sharhwait"><b>${missing ? 'Not available yet' : 'No connection'}</b>${missing ? 'The commentary on this hadith is not on Marifah\'s site yet. Try again later.' : 'The commentary on this hadith comes from Marifah\'s site the first time it is opened, then stays on your phone.'}<button class="btn gold" data-again>Try again</button></div>`;
       sc.body.querySelector('[data-again]').onclick = draw;
       return;
     }
@@ -89,11 +91,12 @@ export function sharhScreen(h) {
         <p class="sel">${esc((r.en || '').slice(0, 400))}${(r.en || '').length > 400 ? '…' : ''}</p></div>`).join('')}
         ${rows.length > 1 ? `<small class="tftr">${esc(B.name)} explains ${nums.length} hadith together here${rows.length > 3 ? ' (the first 3 shown)' : ''}</small>` : ''}</div>
       <div class="sharhtr"><svg viewBox="0 0 24 24" class="ico" style="width:16px;height:16px"><path d="M3 5h10M8 3v2M5 5c0 4 3 7 7 8M11 5c0 4-4 8-8 9M13 21l4-9 4 9M14.5 18h5"/></svg><span>In Arabic. Hold a word and drag to select a passage, then <b>Translate</b> for your phone's translation (a machine's, check it).</span></div>
-      <article class="tftext sel arab" dir="rtl" lang="ar">${c ? c.html.replace(/^<p>\[\d+\]\s*/, '<p>') : `<p class="tfnone">${esc(B.name)} has no comment of its own on this hadith in this edition.</p>`}</article>
+      ${c ? `<article class="tftext sel arab" dir="rtl" lang="ar">${c.html.replace(/^<p>\[\d+\]\s*/, '<p>')}</article>`
+        : `<p class="tftext tfnone" lang="en">${esc(B.name)} has no comment of its own on this hadith in this edition.</p>`}
       <div class="tfsrc">${esc(B.ar)} · ${esc(B.by)} · OpenITI (Shamela's text), CC BY-NC-SA 4.0</div>`;
     // a magnifier on each verse and each hadith the commentator quotes (data/tools/sharh.py found them by their words)
-    lensify(sc.body.querySelector('.tftext'), 'i.tq', 'verse');
-    lensify(sc.body.querySelector('.tftext'), 'i.th', 'hadith');
+    const art = sc.body.querySelector('article.tftext');
+    if (art) { lensify(art, 'i.tq', 'verse'); lensify(art, 'i.th', 'hadith'); }
     sc.body.scrollTop = 0;
     const [pb, nb] = foot.querySelectorAll('button');
     pb.disabled = nb.disabled = true;
