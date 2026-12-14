@@ -1,5 +1,5 @@
 {
-"version": "1.0.18",
+"version": "1.0.19",
 "files": [
 {
 "p": "js/ask.js",
@@ -47,7 +47,7 @@
 },
 {
 "p": "js/live.js",
-"h": "b4c62c30e5824ab70b54a1528e1c61bb2e9e942df8b6ca65faa1059c7e3171fd"
+"h": "60c8caf9e11eeb03ec81eda971537b6fef52bc3d9c18b9cd322b4515a415ecac"
 },
 {
 "p": "js/llm.js",
@@ -83,7 +83,7 @@
 },
 {
 "p": "js/quote.js",
-"h": "98d1d0932eaa2b6d0c5486f7d205e45b1d998ff9d0ae724f1f9bf7e62b6bb23c"
+"h": "f7082cfc49a40caaf7090c68c709b3c4400f5377c687993db2d1361c56391512"
 },
 {
 "p": "js/quran.js",
@@ -115,7 +115,7 @@
 },
 {
 "p": "js/sharh.js",
-"h": "fb5095f08ea0864f4f5e557f9ea35d579cd07f18b3bdb4c6dd290913b1016882"
+"h": "97af5eef4232141f632e6dd02b6b7c2ac7749b7d8d88718361bf58029e533da8"
 },
 {
 "p": "js/sync.js",
@@ -147,7 +147,7 @@
 },
 {
 "p": "css/app.css",
-"h": "9e49fc6a594fb9042e7e723787637b94833f3bfc099453600945b198e3c8abe5"
+"h": "100e7dcd036716cb925a08b990426eba82afbf77e68b0a982f04433ef217257c"
 },
 {
 "p": "css/fonts.css",
