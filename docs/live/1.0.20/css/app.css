@@ -991,3 +991,25 @@ html.micmode .verse .aplay { display: none; }
 .sharhtr .ico { flex: none; margin-top: 2px; color: var(--gold); }
 .sharhtr b { color: var(--soft); font-weight: 600; }
 .tftext i.th { font-style: normal; color: #a9d3c2; }   /* a hadith the commentator quotes (sharh.js) */
+
+/* Commentary (sharh.js): a verse or hadith it quotes at length, in a card of its own, as the tafsir's quotes */
+.tftext .sqcard { position: relative; margin: .2em 0 .95em; padding: 1.35em .9em .45em; border-radius: 14px; text-align: center;
+  background: rgba(227,201,142,.06); border: 1px solid rgba(227,201,142,.16); line-height: 2; }
+.tftext .sqcard small { position: absolute; top: .45em; left: .9em; font-family: Inter, system-ui, sans-serif; font-size: 11.5px;
+  letter-spacing: .02em; color: var(--faint); direction: ltr; }
+.tftext .sqcard.sqv .tq { font-size: 1.18em; }
+.tftext .sqcard.sqh { background: rgba(169,211,194,.06); border-color: rgba(169,211,194,.16); }
+.tftext .sqcard .qlens { position: absolute; top: .3em; right: .55em; margin: 0; }
+.tftext .sqcard .tq { color: var(--gold2); }
+.tftext .sqcard .th { color: #a9d3c2; }
+
+/* Commentary: the phone's translation under each paragraph */
+.sharhtr.mt { align-items: center; }
+.sharhtr.mt > span { flex: 1; }
+.sharhtr.mt i { font-style: normal; }
+.sharhtr.mt .btn { flex: none; padding: 7px 14px; font-size: 13px; min-height: 0; border-radius: 999px; color: var(--gold2); border: 1px solid rgba(227,201,142,.35); background: rgba(227,201,142,.08); }
+.tftext .trn { display: block; direction: ltr; text-align: left; font-family: Inter, system-ui, sans-serif; font-size: calc(14.5px * var(--tfs));
+  line-height: 1.6; color: var(--soft); margin: -.2em 0 1.2em; padding-left: 10px; border-left: 2px solid rgba(227,201,142,.25); }
+.tftext .trn .tqe { color: var(--gold2); }
+.tftext .sqcard .trn { margin-top: .5em; border: 0; padding: 0; text-align: center; }
+.tftext.withtr > p { margin-bottom: 1.1em; }

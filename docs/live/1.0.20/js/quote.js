@@ -14,10 +14,10 @@ const words = t => t.replace(/[{}«»﴿﴾()"“”\[\]۝٠-٩0-9]/g, ' ').repl
 export function lensify(root, sel, kind = '') {
   for (const e of root.querySelectorAll(sel)) {
     if (e.previousElementSibling?.classList.contains('qlens') || e.firstElementChild?.classList.contains('qlens')) continue;
-    const t = words(e.textContent);
+    const t = words((e.querySelector(':scope > .tq, :scope > .th') || e).textContent);
     if (arWords(t) < 2) continue;
     // either: a hadith if it is in «», a verse if in ﴿﴾ or {}
-    const k = kind || (/«/.test(e.textContent) ? 'hadith' : /[﴿{]/.test(e.textContent) ? 'verse' : '');
+    const k = kind || e.dataset.qk || (/«/.test(e.textContent) ? 'hadith' : /[﴿{]/.test(e.textContent) ? 'verse' : '');
     // in front of a quote inside a line; at the start of a paragraph that is a quote (not on a line of its own)
     const inline = /^(I|SPAN|B)$/.test(e.tagName);
     e.insertAdjacentHTML(inline ? 'beforebegin' : 'afterbegin', LENS(k));
