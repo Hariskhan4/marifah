@@ -2,10 +2,10 @@
 // Sahih al-Bukhari, al-Nawawi's al-Minhaj on Sahih Muslim (OpenITI's text of Shamela's edition; data/tools/sharh.py).
 // Not in the app: a hundred hadith's commentary at a time is fetched from Marifah's site the first time one of them is
 // opened (Bukhari's whole is 30 MB), then kept on the phone for reading offline. Verses it quotes have a magnifier
-// (quote.js). In Arabic: a passage selected can be translated by the phone's own translator.
+// (quote.js). English under each passage (Claude's translation, sharh-en/ on the site) when the reader turns it on.
 import { q } from './db.js';
-import { el, esc, icon, screen, hno } from './ui.js';
-import { bookName } from './data.js';
+import { el, esc, icon, screen, hno, push } from './ui.js';
+import { bookName, SURAHS } from './data.js';
 import { lensify, lensBraces } from './quote.js';
 
 export const SHARH = {
@@ -17,12 +17,16 @@ const SITE = 'https://hariskhan4.github.io/marifah/sharh/';
 const BASE = window.Capacitor?.isNativePlatform?.() || !/^(localhost|127\.)/.test(location.hostname) ? SITE : '/sharh/';
 const SIZES = [0.88, 1, 1.12, 1.26, 1.42];
 
+// v2: the files rebuilt after a fix (each commentary on its own hadith; v1 had many on a neighbour's). Copies kept
+// from v1 are deleted, never shown.
+const VER = 3, CACHE = 'sharh-v3';   // v3: Ibn Hajar's references made links (refs, data/tools/sharh_refs.py)
+for (const k of ['sharh-v1', 'sharh-v2']) globalThis.caches?.delete(k).catch(() => {});
 const got = new Map();   // 'book/k' -> the file's promise, this visit
-async function part(book, k) {
-  const key = `${book}/${k}`;
+async function part(book, k, dir = 'sharh') {
+  const key = `${dir}/${book}/${k}`;
   if (!got.has(key)) got.set(key, (async () => {
-    const url = `${BASE}${book}/${k}.json?v=1`;
-    const c = await caches.open('sharh-v1').catch(() => null);
+    const url = `${BASE.replace(/sharh\/$/, dir + '/')}${book}/${k}.json?v=${VER}`;
+    const c = await caches.open(CACHE).catch(() => null);
     const kept = await c?.match(url);
     if (kept) return kept.json();
     const r = await fetch(url);
@@ -42,10 +46,25 @@ async function commentaryOf(book, n) {
   const at = d.of[n];
   if (at == null) return null;
   const all = Object.keys(d.of).map(Number).filter(x => d.of[x] === at).sort((a, b) => a - b);
-  return { at, html: d.seg[at], all };
+  return { at, html: d.seg[at], all, refs: d.refs?.[at] || [] };
 }
 
 /** The Commentary screen for hadith h (a row of the hadith table: Bukhari or Muslim). */
+// English: Claude's translation of every piece of the commentary (data/tools/sharh_en.py, sharh_batch.py), on the site
+// as sharh-en/<book>/<k>.json { marker: [[arabic piece, english], ...] }, fetched and kept like the Arabic, only when
+// the reader turns English on. The pieces are plain text with the quotes marked: ⟪verse⟫ (s:a), «hadith».
+const TR_ICO = '<svg viewBox="0 0 24 24" class="ico" style="width:16px;height:16px"><path d="M3 5h10M8 3v2M5 5c0 4 3 7 7 8M11 5c0 4-4 8-8 9M13 21l4-9 4 9M14.5 18h5"/></svg>';
+const arMarked = t => esc(t)
+  .replace(/⟪(.*?)⟫ \((\d+:\d+)\)/g, '<i class="tq" data-v="$2">$1</i>').replace(/⟪(.*?)⟫/g, '<i class="tq">$1</i>')
+  .replace(/«(.*?)»/g, '<i class="th">$1</i>');
+const enMarked = t => esc(t).replace(/⟪(.*?)⟫/g, '<span class="tqe">$1</span>').replace(/\n+/g, '<br>');
+function piecesHtml(list) {
+  return list.map(([a, e], k) => {
+    if (k === 0) { a = a.replace(/^\[\d+\]\s*/, ''); e = (e || '').replace(/^\[\d+\]\s*/, ''); }
+    return `<p>${arMarked(a)}</p>${e ? `<p class="trn" dir="ltr" lang="en">${enMarked(e)}</p>` : ''}`;
+  }).join('');
+}
+
 export function sharhScreen(h) {
   const book = h.book, B = SHARH[book];
   let n = Math.floor(+h[B.col]), cur = null, seq = 0;   // Muslim's sub-narrations: 8.01, 8.02 -> 8
@@ -83,6 +102,17 @@ export function sharhScreen(h) {
     const nums = c ? c.all : [n];
     const rows = await q(`SELECT * FROM hadith WHERE book=? AND CAST(${B.col} AS INT) IN (${nums.map(() => '?').join(',')}) ORDER BY n LIMIT 6`, [book, ...nums]);
     if (me !== seq) return;
+    // English, when the reader chose it: this commentary's pieces with their translation (Arabic alone if it fails)
+    let enList = null, enErr = '';
+    const wantEn = localStorage.getItem('sharh_en') === '1';
+    if (c && wantEn) {
+      try {
+        enList = (await part(book, Math.floor(c.at / 100), 'sharh-en'))[c.at] || null;
+        if (!enList?.some(([, e]) => e)) { enList = null; enErr = 'No English for this one yet.'; }
+      }
+      catch (e) { enErr = /HTTP 404/.test(e.message) ? 'The English is not on Marifah\'s site yet.' : 'No connection for the English: try again.'; }
+      if (me !== seq) return;
+    }
     const first = rows[0] || h, last = rows[rows.length - 1] || h;
     const label = `${bookName(book)} ${hno(first.n, first.label)}${rows.length > 1 ? '–' + hno(last.n, last.label) : ''}`;
     sc.head.querySelector('h1').innerHTML = `Commentary<small>${esc(label)} · ${esc(B.name)}</small>`;
@@ -90,13 +120,15 @@ export function sharhScreen(h) {
       <div class="tfayahs">${rows.slice(0, 3).map(r => `<div class="tfayah"><div class="ar sel sharhmatn">${lensBraces(esc(r.matn || r.ar))}</div>
         <p class="sel">${esc((r.en || '').slice(0, 400))}${(r.en || '').length > 400 ? '…' : ''}</p></div>`).join('')}
         ${rows.length > 1 ? `<small class="tftr">${esc(B.name)} explains ${nums.length} hadith together here${rows.length > 3 ? ' (the first 3 shown)' : ''}</small>` : ''}</div>
-      <div class="sharhtr"><svg viewBox="0 0 24 24" class="ico" style="width:16px;height:16px"><path d="M3 5h10M8 3v2M5 5c0 4 3 7 7 8M11 5c0 4-4 8-8 9M13 21l4-9 4 9M14.5 18h5"/></svg><span>In Arabic. Hold a word and drag to select a passage, then <b>Translate</b> for your phone's translation (a machine's, check it).</span></div>
-      ${c ? `<article class="tftext sel arab" dir="rtl" lang="ar">${c.html.replace(/^<p>\[\d+\]\s*/, '<p>')}</article>`
+      ${c ? `<div class="sharhtr mt">${TR_ICO}<span>${enList ? '<b>English</b> under each passage: Claude\'s machine translation, check it against the Arabic.' : enErr ? `<b>${enErr}</b>` : 'In Arabic, with an English translation.'}</span><button class="btn" data-enbtn>${wantEn ? 'Arabic only' : 'English'}</button></div>` : ''}
+      ${c ? `<article class="tftext sel arab${enList ? ' withtr' : ''}" dir="rtl" lang="ar">${enList ? piecesHtml(enList) : c.html.replace(/^<p>\[\d+\]\s*/, '<p>')}</article>`
         : `<p class="tftext tfnone" lang="en">${esc(B.name)} has no comment of its own on this hadith in this edition.</p>`}
       <div class="tfsrc">${esc(B.ar)} · ${esc(B.by)} · OpenITI (Shamela's text), CC BY-NC-SA 4.0</div>`;
     // a magnifier on each verse and each hadith the commentator quotes (data/tools/sharh.py found them by their words)
     const art = sc.body.querySelector('article.tftext');
-    if (art) { lensify(art, 'i.tq', 'verse'); lensify(art, 'i.th', 'hadith'); }
+    if (art) { refLinks(art, c.refs, book); cards(art); lensify(art, 'i.tq', 'verse'); lensify(art, 'i.th', 'hadith'); lensify(art, '.sqcard', ''); }
+    const eb = sc.body.querySelector('[data-enbtn]');
+    if (eb) eb.onclick = () => { localStorage.setItem('sharh_en', wantEn ? '0' : '1'); draw(); };
     sc.body.scrollTop = 0;
     const [pb, nb] = foot.querySelectorAll('button');
     pb.disabled = nb.disabled = true;
@@ -133,4 +165,59 @@ export function sharhScreen(h) {
   setSize();
   draw();
   return sc;
+}
+
+// "Its explanation comes in the Book of Clothing" (سيأتي شرحه في كتاب اللباس): a link to the commentary on that
+// hadith there, opened over this one (back returns). refs: [[i, n]], the i-th match of REF in the commentary's text
+// goes to hadith n (data/tools/sharh_refs.py found which, by the same pattern: keep the two together).
+const REF = /(?:سيأتي|يأتي|تقدم|مضى)\s+(?:شرحه|الكلام عليه|بيانه|البحث فيه)(?:\s+مستوفى)?\s+في\s+\S+(?:\s+\S+)?/gu;
+// Nawawi (Muslim) points to a chapter: "in the chapter before", "in the chapter on ...", "at the start of the Book of
+// Hajj": refs [[i, arnum, our number]] open the commentary holding that heading (sharh_refs.py muslim(), MREF).
+const MREF = /(?:سبق|تقدم|سيأتي|يأتي)\s+(?:(?:شرحه|شرحها|بيانه|بيانها|بيانهما|إيضاحه|إيضاحها|ذكره|ذكرهما|الكلام عليه)\s+)?(?:واضحا\s+)?في\s+(?:الباب\s+(?:الذي\s+)?قبل(?:ه|\s+هذا)|باب\s*\S+(?:\s+\S+){0,2}|أول\s+(?:كتاب\s+\S+|الكتاب|مقدمة\s+الكتاب)|أوائل\s+(?:كتاب\s+\S+|الكتاب)|مقدمة\s+الكتاب)/gu;
+function refLinks(art, refs, book) {
+  if (!refs.length) return;
+  const pat = book === 'muslim' ? MREF : REF;
+  const to = new Map(refs.map(([i, a, o]) => [i, [a, o ?? a]])), walk = document.createTreeWalker(art, NodeFilter.SHOW_TEXT), nodes = [];
+  while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('.trn')) nodes.push(walk.currentNode);
+  let i = 0;
+  for (const t of nodes) {
+    const parts = [], s = t.data;
+    let last = 0;
+    for (const m of s.matchAll(pat)) {
+      const t = to.get(i++);
+      if (t == null) continue;
+      const [n, ours] = t;
+      // the place's name only: not a word of the next sentence ("in al-Riqaq, God willing": إن)
+      const txt = m[0].replace(/\s+(?:إن|وقد|قد|قوله|وقوله|ومضى|وفيه|في|من|مع|والغرض|ومناسبته|قال|و\S*)$/u, '');
+      parts.push(s.slice(last, m.index), el(`<a class="sref" data-to="${n}" data-ours="${ours}">${esc(txt)}<small dir="ltr">${book === 'muslim' ? 'Muslim' : 'Bukhari'} ${ours}</small></a>`));
+      last = m.index + txt.length;
+    }
+    if (parts.length) { parts.push(s.slice(last)); t.replaceWith(...parts); }
+  }
+  art.addEventListener('click', e => {
+    const a = e.target.closest('a.sref');
+    if (a && !getSelection().toString()) push(sharhScreen({ book, n: +a.dataset.ours, arnum: +a.dataset.to }));
+  });
+}
+
+// A verse or hadith quoted at length (5 words or more) set apart in a card, as the tafsir's quotes are: the paragraph
+// broken round it, the card named (the surah and ayah, or "Hadith"), its magnifier in front. A short quote (a phrase
+// being explained) stays in its sentence, coloured, with its own magnifier.
+function cards(art) {
+  for (const q of [...art.querySelectorAll('p > i.tq, p > i.th')]) {
+    if (q.textContent.trim().split(/\s+/).length < 5) continue;
+    const p = q.parentNode, verse = q.classList.contains('tq');
+    const v = verse && q.dataset.v ? q.dataset.v.split(':').map(Number) : null;
+    const card = document.createElement('div');
+    card.className = `sqcard ${verse ? 'sqv' : 'sqh'}`;
+    card.dataset.qk = verse ? 'verse' : 'hadith';
+    card.innerHTML = `<small>${verse ? (v && SURAHS[v[0]] ? `${esc(SURAHS[v[0]].name)} ${v[0]}:${v[1]}` : 'Quran') : 'Hadith'}</small><span class="${verse ? 'tq' : 'th'}">${esc(q.textContent.trim())}</span>`;
+    // what follows the quote: a paragraph of its own after the card (none if nothing but punctuation is left)
+    const after = document.createElement('p');
+    while (q.nextSibling) after.append(q.nextSibling);
+    q.remove();
+    p.after(card);
+    if (after.textContent.replace(/[\s.،؛:()]+/g, '')) card.after(after);
+    if (!p.textContent.replace(/[\s.،؛:()]+/g, '')) p.remove();
+  }
 }

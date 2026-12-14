@@ -1,5 +1,5 @@
 {
-"version": "1.0.20",
+"version": "1.0.21",
 "files": [
 {
 "p": "js/ask.js",
@@ -31,7 +31,7 @@
 },
 {
 "p": "js/hadith.js",
-"h": "7379bb5e5ae454dbb1c8e20d8eda1543cd8dc75d3162f13262ec8ea0e69e7484"
+"h": "5d51b5c39d9e8545179880c666cc0e285bfd3a85a39b6689102a9f5502574006"
 },
 {
 "p": "js/home.js",
@@ -47,7 +47,7 @@
 },
 {
 "p": "js/live.js",
-"h": "aa25957f440d550fffc100a71a91c3701191e8394249d9cc8e4eaec390e39363"
+"h": "fa5bc4d85d1d9b5d379135fefcd3ecd562e7b765d96b2147ed1eb3672867abb1"
 },
 {
 "p": "js/llm.js",
@@ -115,7 +115,11 @@
 },
 {
 "p": "js/sharh.js",
-"h": "68685d71397bfc056e813ea60cc594cd48c6a4aff30f3b2f5c452685c7dc0e8e"
+"h": "a1e33dd5075a6f9b6815df90f7d42f2ada8ab145239f678acb67d92c9b8fc7e7"
+},
+{
+"p": "js/simw.json",
+"h": "ced08c1396f1ab958601b9b4487df4c3fd79cc38ab1fe4df2f8315bc2c5e3dcd"
 },
 {
 "p": "js/sync.js",
@@ -147,7 +151,7 @@
 },
 {
 "p": "css/app.css",
-"h": "100e7dcd036716cb925a08b990426eba82afbf77e68b0a982f04433ef217257c"
+"h": "59275bbd1324dbacb787d293f8332e04defa85f99342f245c1b184a862a2cd79"
 },
 {
 "p": "css/fonts.css",
