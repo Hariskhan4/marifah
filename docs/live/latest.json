@@ -1,9 +1,9 @@
 {
-"version": "1.0.16",
+"version": "1.0.17",
 "files": [
 {
 "p": "js/ask.js",
-"h": "0bc1ab37125f8e7aea8463195df2c62ee18dfb223e9edca430bb4f3e845dfea4"
+"h": "c42af9aa9ce5fe8367f3bb4257ba80a492007d8398ca009b74ff2f2ad3e63a06"
 },
 {
 "p": "js/benefits.js",
@@ -11,7 +11,7 @@
 },
 {
 "p": "js/bookmarks.js",
-"h": "6b4da525f39fa50daebca6dbcb3c8de262fbe33067ca9444c3da350213c0c9ab"
+"h": "962bae45dfa01c57473da6b0b175b46ac1586b9cc811e8ca6baafb92d0b524d5"
 },
 {
 "p": "js/chain.js",
@@ -23,7 +23,7 @@
 },
 {
 "p": "js/db.js",
-"h": "c7c938631ed9fe9a4d538ce504ce90aa2207ed3136825bdf5c0a2c31c64e8835"
+"h": "2e15dab2461113cf16bdc6d95ff713e86792609a4e6d011400437b053bc215ac"
 },
 {
 "p": "js/export.js",
@@ -31,7 +31,7 @@
 },
 {
 "p": "js/hadith.js",
-"h": "e04e396056349a4da4e176fff965956b3d2097f7dbf9a1e1e0b107b9dad75e9a"
+"h": "7379bb5e5ae454dbb1c8e20d8eda1543cd8dc75d3162f13262ec8ea0e69e7484"
 },
 {
 "p": "js/home.js",
@@ -47,7 +47,7 @@
 },
 {
 "p": "js/live.js",
-"h": "76d0d6da6f82610550f7928f9c1c916079b315315b6e7d9368f5ba322f83ae8a"
+"h": "64a522092da59324e2ba2c56599b560c7214563af43f0e8c650e61a36f782c49"
 },
 {
 "p": "js/llm.js",
@@ -82,8 +82,12 @@
 "h": "026fdc6b12e1ea3fc347c8762eb56a1ebd0e56a001b2594fcec5e1ad5b20f2ed"
 },
 {
+"p": "js/quote.js",
+"h": "98d1d0932eaa2b6d0c5486f7d205e45b1d998ff9d0ae724f1f9bf7e62b6bb23c"
+},
+{
 "p": "js/quran.js",
-"h": "191fb67c7754ec41f74f2eba9891ea403d2e5c650e2060d4323b047f342c632b"
+"h": "115035e654323c9a64a86d50275febcbc5108b3e62997844987f040e12df3fa3"
 },
 {
 "p": "js/quranmeta.js",
@@ -91,7 +95,7 @@
 },
 {
 "p": "js/recite.js",
-"h": "4430032333a9cc76939432f7da45af4d49c747cada49e57cc013ebdcfec4b2d2"
+"h": "59e06a6abbc2c3c25d39dc2b1ee9eb1bff61185b1a88ca580b5f2b2d47f05d5f"
 },
 {
 "p": "js/recitecore.js",
@@ -110,12 +114,16 @@
 "h": "ab35081e14c251811bbdb0b8a2f98722133f955784b472c49631a5a28dc18c24"
 },
 {
+"p": "js/sharh.js",
+"h": "70d5e90d2b5dc39e13b5392c561a05b979326a15a2a32a5c729fb1fb4313faf7"
+},
+{
 "p": "js/sync.js",
 "h": "adc49f9df1759df5715da48597ee4ee1ba61c29fb74b7264ed298a6bd13d2386"
 },
 {
 "p": "js/tafsir.js",
-"h": "e5cd900c0634e355f4242d1b1afff49135fe1849021da66ce25ebbd8724c114b"
+"h": "baed002bbc653d1be88e19b7ca804fd9cf8d6a4ce9eaa792c9fafe2403237c27"
 },
 {
 "p": "js/tajweed.js",
@@ -123,11 +131,11 @@
 },
 {
 "p": "js/tilawa.js",
-"h": "3d73429c4fb0de56ca87842cf0fa2eaee5ae020deca70e196506116afcbf2b55"
+"h": "0dd7e55f440b2c4c07ecf9de5c40591d30aa2992c683a606fdb22db5021c9852"
 },
 {
 "p": "js/tilawaworker.js",
-"h": "b4aa3f057da8751dccb99e8835ff69195c584f723924e856a90b62861e16fde6"
+"h": "439520909422aec7088b70822c4aad7d37e51e61ff0f1570201c48484a1890d3"
 },
 {
 "p": "js/ui.js",
@@ -139,7 +147,7 @@
 },
 {
 "p": "css/app.css",
-"h": "5addce1ce2ddc663da672667ce50404ef555f10e920c470f63172cead5849a75"
+"h": "9e49fc6a594fb9042e7e723787637b94833f3bfc099453600945b198e3c8abe5"
 },
 {
 "p": "css/fonts.css",
