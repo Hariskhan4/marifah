@@ -5,6 +5,7 @@
 import { q, one } from './db.js';
 import { el, esc, icon, screen } from './ui.js';
 import { SURAHS, INFO } from './data.js';
+import { lensify, lensBraces } from './quote.js';
 
 const NAMES = { 91: { name: "Al-Sa'di", lang: 'Arabic', ar: true }, 169: { name: 'Ibn Kathir', lang: 'English, abridged', ar: false } };
 const SIZES = [0.88, 1, 1.12, 1.26, 1.42];
@@ -44,9 +45,13 @@ export function tafsirScreen(s0, a0) {
         <p class="sel">${esc(x.en || '')}</p></div>`).join('')}
         <small class="tftr">${esc(INFO.translation || '')}</small></div>
       <article class="tftext sel${n.ar ? ' arab' : ''}" ${n.ar ? 'dir="rtl" lang="ar"' : 'lang="en"'}>
-        ${row ? row.html : `<p class="tfnone">${n.ar ? 'لم يفرد السعدي لهذه الآية كلامًا، وتفسيرها مع ما قبلها أو ما بعدها.' : 'No comment on this ayah alone; see the ayahs around it.'}</p>`}
+        ${row ? (n.ar ? lensBraces(row.html) : row.html) : `<p class="tfnone">${n.ar ? 'لم يفرد السعدي لهذه الآية كلامًا، وتفسيرها مع ما قبلها أو ما بعدها.' : 'No comment on this ayah alone; see the ayahs around it.'}</p>`}
       </article>
       <div class="tfsrc">${esc(n.name === "Al-Sa'di" ? "Tafsir al-Sa'di (Taysir al-Karim ar-Rahman)" : 'Tafsir Ibn Kathir, abridged English')} · Quran Foundation</div>`;
+    // a magnifier in front of each verse (al-Sa'di's {quotes} and marked words of the Quran) and each Arabic passage Ibn Kathir quotes
+    const art = sc.body.querySelector('.tftext');
+    lensify(art, 'i.tq', 'verse');
+    lensify(art, '.tar');
     sc.body.scrollTop = 0;
     prev = before(s, from);
     next = after(s, to);

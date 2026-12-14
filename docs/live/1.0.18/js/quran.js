@@ -219,6 +219,8 @@ function readingSheet(s, setMushaf) {
       <input type="checkbox" class="sw" data-k="trans"${s.node.classList.contains('notr') ? '' : ' checked'}></label>
     <label class="kcard swrow" style="margin:0 0 14px;flex-direction:row"><div class="t"><b>Tajweed colours</b><span>Letters coloured by how they are recited</span></div>
       <input type="checkbox" class="sw" data-k="tajweed"${tajweedOn() ? ' checked' : ''}></label>
+    ${globalThis.__reciteChecks?.() ? `<label class="kcard swrow" style="margin:0 0 14px;flex-direction:row"><div class="t"><b>Check my recitation</b><span>While you recite with the mic: words that may have been missed, changed or skipped, marked and listed at the end. A listener's guess, not a teacher.</span></div>
+      <input type="checkbox" class="sw" data-k="rcheck"${localStorage.getItem('recite_check') === '1' ? ' checked' : ''}></label>` : ''}
     <div class="tjstyle seg2"><button data-st="simple">Simple<small>6 rules of ن, م and the bounce</small></button><button data-st="full">Full<small>14, with the stretches and silent letters</small></button></div>
     <div class="tjhead">What the colours mean</div>
     <div class="tjkey"></div>
@@ -246,6 +248,8 @@ function readingSheet(s, setMushaf) {
     key();
     if (tajweedOn()) recolour(true);
   };
+  const rc = box.querySelector('[data-k="rcheck"]');
+  if (rc) rc.onchange = e => localStorage.setItem('recite_check', e.target.checked ? '1' : '0');
   box.querySelector('[data-k="mushaf"]').onchange = e => {
     const v = [...s.body.querySelectorAll('.verse')].find(x => x.getBoundingClientRect().bottom > 120);
     localStorage.setItem('mushaf', e.target.checked ? '1' : '0');

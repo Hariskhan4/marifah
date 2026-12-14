@@ -6,7 +6,7 @@
 // times a second), at the reciter's own pace (letters a second while sounding, learnt as they go), and each hearing only
 // corrects it.
 import { q } from './db.js';
-import { el, push, toast } from './ui.js';
+import { el, esc, push, toast, sheet, closeSheet } from './ui.js';
 import { SURAHS } from './data.js';
 import { build, heard, find, follow, findIn } from './recitecore.js';
 import { playPanel, playing, paused, togglePause, stop as stopPlay } from './player.js';
@@ -130,6 +130,9 @@ async function begin() {
       sess = tw.startFreeRecitation();
       // handled after Tilawa's own step (what the screen does never holds up its work), any slip logged
       sess.subscribe(e => setTimeout(() => { try { onPos(e); } catch (err) { log('poserr', { m: String(err?.message || err).slice(0, 160) }); } }, 0));
+      // possible mistakes (Tilawa 2.4), when "Check my recitation" is on (Reading settings) and this app's Tilawa can
+      checking = checkOn() && !!tw.checks;
+      if (checking) sess.onCheck?.(e => setTimeout(() => { try { onCheck(e); } catch (err) { log('chkerr', { m: String(err?.message || err).slice(0, 160) }); } }, 0));
       await plugin.start({ hear: false, pcm: true, keep: KEEP() });
     } else {
       // Whisper's model (qasr.bin, 82 MB) no longer comes with the app (owner 2026-12-10: lighter): without Tilawa, no listening
@@ -137,11 +140,12 @@ async function begin() {
     }
   } catch (e) {
     end();
-    toast(/microphone/.test(e.message || '') ? 'Marifah needs the microphone to hear you'
-      : `Could not start listening${twErr ? ` (${twErr.slice(0, 90)})` : e?.message ? ` (${String(e.message).slice(0, 90)})` : ''}`);
+    if (twErr) console.warn('tilawa', twErr);
+    toast(/microphone/.test(e.message || '') ? 'Marifah needs the microphone to hear you' : 'Could not start listening');
     return;
   }
   state = 'find';
+  clearMistakes(); fromP = -1; followed.clear();
   conf = shown = -1; miss = 0; voiced = 0; vlog.length = 0; lastConf = null; rate = 6;
   quietAt = 0; resumeV = -1; resumeAyah = -1; elsewhere = -1; want = -1; otherAt = -1; aheadAt = -1; backAt = -1; goalUntil = 0;
   startedAt = performance.now();
@@ -152,7 +156,9 @@ async function begin() {
 function end() {
   if (state !== 'off') {
     plugin.stop?.();
-    sess?.end().catch(() => {}); sess = null;
+    const s0 = sess, wasChecking = checking && fromP >= 0;
+    sess = null; checking = false;
+    s0?.end().then(m => { if (wasChecking) endList(m || []); }).catch(() => {});
     if (KEEP() && slog.levels.length > 20) plugin.keepLog?.({ text: JSON.stringify(slog) }).catch(() => {});
   }
   state = 'off';
@@ -409,6 +415,8 @@ function goTo(p) {
 let showing = 0;
 async function show(p) {
   shown = p;
+  if (fromP < 0) fromP = p;
+  followed.add(quran.s[p]);   // a surah followed (not one only guessed while finding the place)
   log('lens', { p: `${quran.s[p]}:${quran.a[p]}:${quran.w[p]}`, conf, rate: +rate.toFixed(2) });
   const ticket = ++showing;
   const s = quran.s[p], a = quran.a[p], w = quran.w[p];
@@ -523,6 +531,86 @@ function placeLens(scr, btn) {
   // Arabic's letters sit low in their line: the glass's middle a little under the box's
   lens.style.transform = `translate(${cx - w / 2}px, ${cy + r.height * 0.06 - h / 2}px)`;
   if (first) requestAnimationFrame(() => requestAnimationFrame(() => lens?.classList.remove('first')));
+}
+
+// ---- possible mistakes (Tilawa 2.4's checker), with "Check my recitation" on ----
+// Shown only once Tilawa confirms one (it first suspects, then confirms, or takes it back: resolved or uncertain), and
+// only in what was followed this time: the surahs followed, from the first word followed to just past the lens (the
+// isti'adha before a surah had been taken for a skipped 16:99). Each marked on its word (red underline, wavy for a
+// word said differently); listed when the recitation stops. Worded "possible": it is a model's hearing, not a teacher.
+export const checkOn = () => localStorage.getItem('recite_check') === '1';
+export const checksReady = () => !!tw?.checks;
+globalThis.__reciteChecks = () => !!plugin && checksReady();   // the Reading sheet (quran.js) offers the switch only then
+let checking = false, fromP = -1;
+const followed = new Set();
+const marks = new Map();   // checker id -> { e, btn }
+const KIND = {
+  wrong_word: ['Said differently', 'A word may have been said differently'],
+  omitted_word: ['Missed', 'A word may have been missed'],
+  added_word: ['Added', 'A word may have been added'],
+  skipped_passage: ['Skipped', 'Words may have been skipped from here'],
+};
+const inRange = l => {
+  const i = runIdx(l.surah, l.ayah, l.word);
+  return i >= 0 && fromP >= 0 && followed.has(l.surah) && i >= fromP - 1 && i <= Math.max(shown, conf) + 3;
+};
+function onCheck(e) {
+  log('chk', { id: e.id, st: e.state, k: e.errorClass, at: `${e.location.surah}:${e.location.ayah}:${e.location.word}`, c: +e.confidence.toFixed(2) });
+  if (e.state === 'resolved' || e.state === 'uncertain') { unmark(e.id); return; }
+  if (e.state !== 'confirmed' || !KIND[e.errorClass] || !inRange(e.location)) return;
+  marks.set(e.id, { e, btn: null });
+  markWord(e.id);
+  if (state === 'follow') {
+    const l = e.location;
+    showPill('Possible mistake', `${KIND[e.errorClass][1]} · ${l.surah}:${l.ayah}`);
+    setTimeout(() => { if (state === 'follow' && shown >= 0) showPill(`${SURAHS[quran.s[shown]].name} ${quran.s[shown]}:${quran.a[shown]}`, 'Following your recitation'); }, 3500);
+  }
+}
+async function markWord(id) {
+  const m = marks.get(id); if (!m) return;
+  const { surah: s, ayah: a, word: w } = m.e.location;
+  const scr = topScreen();
+  const btn = scr?._verse?.(s, a)?.querySelector(`.w[data-w="${w}"]`);
+  if (!btn) return;
+  m.btn = btn;
+  btn.classList.add('rmiss');
+  btn.classList.toggle('rchg', m.e.errorClass === 'wrong_word');
+  btn.title = KIND[m.e.errorClass][1];
+}
+function unmark(id) {
+  const m = marks.get(id); if (!m) return;
+  marks.delete(id);
+  if (m.btn && ![...marks.values()].some(x => x.btn === m.btn)) m.btn.classList.remove('rmiss', 'rchg');
+}
+function clearMistakes() { for (const id of [...marks.keys()]) unmark(id); }
+// the recitation stopped: what Tilawa confirmed in the end (in what was followed), listed; tapped, its ayah opens
+async function endList(ms) {
+  const seen = new Set(), list = [];
+  for (const e of ms) {
+    if (!KIND[e.errorClass] || !inRange(e.location)) continue;
+    const k = `${e.errorClass}:${e.location.surah}:${e.location.ayah}:${e.location.word}`;
+    if (seen.has(k)) continue;
+    seen.add(k); list.push(e);
+    if (!marks.has(e.id)) { marks.set(e.id, { e, btn: null }); markWord(e.id); }
+  }
+  // marks Tilawa took back by the end come off
+  for (const [id, m] of [...marks]) if (!ms.some(e => e.id === id)) unmark(id);
+  if (!list.length) { toast('No mistakes heard'); return; }
+  list.sort((x, y) => runIdx(x.location.surah, x.location.ayah, x.location.word) - runIdx(y.location.surah, y.location.ayah, y.location.word));
+  const words = await Promise.all(list.map(e => q('SELECT ar FROM word WHERE s=? AND a=? AND w=?', [e.location.surah, e.location.ayah, e.location.word]).then(r => r[0]?.ar || '')));
+  const box = sheet(`<div class="wtop"><div><b>Possible mistakes · ${list.length}</b><span>What the listener may have heard wrong. Check them against the text; it can be mistaken.</span></div></div>
+    <div class="colist rmlist">${list.map((e, i) => `<button class="colrow" data-i="${i}"><i class="cdot" style="background:${e.errorClass === 'wrong_word' ? '#d9a24a' : '#d9654a'}"></i>
+      <div class="t"><b>${KIND[e.errorClass][0]} <span class="arn">${esc(words[i])}</span></b><span>${esc(SURAHS[e.location.surah].name)} ${e.location.surah}:${e.location.ayah}, word ${e.location.word}</span></div></button>`).join('')}</div>
+    <div class="bar2"><button class="btn gold" data-done>Done</button></div>`);
+  box.querySelector('[data-done]').onclick = () => closeSheet(true);
+  box.querySelector('.rmlist').onclick = e => {
+    const b = e.target.closest('[data-i]'); if (!b) return;
+    const l = list[+b.dataset.i].location;
+    closeSheet(true);
+    const scr = topScreen();
+    const v = scr?._verse?.(l.surah, l.ayah);
+    if (v) v.scrollIntoView({ block: 'center', behavior: 'smooth' }); else push(openSurah(l.surah, l.ayah));
+  };
 }
 
 export const reciteLog = () => slog;

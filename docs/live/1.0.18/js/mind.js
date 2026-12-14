@@ -7,7 +7,9 @@ let worker = null, n = 0;
 const waiting = new Map();
 function ask(msg, onProgress) {
   if (!worker) {
-    worker = new Worker(new URL('./mindworker.js', import.meta.url), { type: 'module' });
+    // always the installed app's copy (/js/), never a live update's (live.js): on Android a thread started from the
+    // phone's own storage can fetch nothing at all, not even a file beside it, so it could never load its model
+    worker = new Worker('/js/mindworker.js', { type: 'module' });
     worker.onmessage = ({ data: d }) => {
       const w = waiting.get(d.n);
       if (d.progress) return w?.[2]?.(d.progress);

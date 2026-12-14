@@ -1,5 +1,5 @@
 {
-"version": "1.0.17",
+"version": "1.0.18",
 "files": [
 {
 "p": "js/ask.js",
@@ -47,7 +47,7 @@
 },
 {
 "p": "js/live.js",
-"h": "64a522092da59324e2ba2c56599b560c7214563af43f0e8c650e61a36f782c49"
+"h": "b4c62c30e5824ab70b54a1528e1c61bb2e9e942df8b6ca65faa1059c7e3171fd"
 },
 {
 "p": "js/llm.js",

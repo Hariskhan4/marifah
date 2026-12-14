@@ -314,6 +314,14 @@ export function bookmarksScreen() {
           Put it in a collection to gather them.</div>`));
       return;
     }
+    // the headings and collections in use (to tell when the pills must be drawn again), and the pills' counts updated
+    const usedGroups = () => [...byId.values()].filter(c => marks.some(m => (colsOf.get(m.key) || []).includes(c.id))).map(c => c.id + ':' + (c.grp || '')).join(',')
+      + '|' + count(k => inGrp(k, 'none'));
+    const recount = () => {
+      const put = (btn, n) => { const t = [...btn.childNodes].reverse().find(x => x.nodeType === 3 && /\d/.test(x.textContent)); if (t) t.textContent = t.textContent.replace(/\d+(\s*)$/, n + '$1'); };
+      for (const g of bar.querySelectorAll('[data-g]')) if (g.dataset.g !== LAST) put(g, g.dataset.g === 'all' ? count(k => inWhere(k)) : count(k => inGrp(k, g.dataset.g) && inWhere(k)));
+      for (const c of bar.querySelectorAll('[data-c]')) if (c.dataset.c !== 'all') put(c, count(k => inCol(k, +c.dataset.c) && inWhere(k)));
+    };
     const tags = key => (colsOf.get(key) || []).map(id => byId.get(id)).filter(Boolean)
       .map(c => `<span class="bmtag"><i style="background:${c.colour}"></i>${esc(c.name)}</span>`).join('');
     const list = el('<div class="bmlist"></div>');
@@ -336,10 +344,21 @@ export function bookmarksScreen() {
             o.disconnect();
             const [had, inn, all] = await Promise.all([q('SELECT 1 FROM bookmark WHERE kind=? AND key=?', [kind, key], 'user'),
               q('SELECT col FROM bookmark_in WHERE kind=? AND key=?', [kind, key], 'user'), q('SELECT * FROM collection', [], 'user')]);
-            if (!had.length) { b.remove(); return; }
             const by = new Map(all.map(c => [c.id, c]));
+            const groupsBefore = usedGroups();   // (before the sheet's changes are read in)
+            if (!had.length) { const i = marks.findIndex(m => m.key === key); if (i >= 0) marks.splice(i, 1); colsOf.delete(key); }
+            else colsOf.set(key, inn.map(r => r.col));
+            // collections made, renamed, moved to another heading or deleted in the sheet
+            byId.clear(); for (const c of all) byId.set(c.id, c);
+            for (const [k, v] of colsOf) colsOf.set(k, v.filter(id => byId.has(id)));
+            // a heading gained or lost, or nothing left to show: the screen drawn again; else this card taken away
+            // when it no longer belongs under the heading and collection chosen, and the counts on the pills put right
+            const left = marks.filter(m => inGrp(m.key, grp) && inCol(m.key, col) && inWhere(m.key)).length;
+            if (usedGroups() !== groupsBefore || !left) { draw(); return; }
+            if (!had.length || !(inGrp(key, grp) && inCol(key, col))) { b.remove(); recount(); return; }
             const tg = b.querySelector('.bmtags');
             if (tg) tg.innerHTML = inn.map(r => by.get(r.col)).filter(Boolean).map(c => `<span class="bmtag"><i style="background:${c.colour}"></i>${esc(c.name)}</span>`).join('');
+            recount();
           }).observe(host, { childList: true });
         }, 500);
       });

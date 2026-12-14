@@ -8,6 +8,10 @@ import { chainOff } from './narrfix.js';
 import { exportScreen } from './export.js';
 import { benefitSheet, hasBenefit } from './benefits.js';
 import { searchScreen, FIND_PILL } from './search.js';
+import { lensBraces } from './quote.js';
+// the books with a commentary (sharh.js: Fath al-Bari, al-Nawawi's): its button on their hadith
+const SHARH = { bukhari: 1, muslim: 1 };
+const SHARH_ICO = '<svg viewBox="0 0 24 24" class="ico" style="width:17px;height:17px"><path d="M5 4.5h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10.5M9 8.5h6M9 11h4"/></svg>';
 
 /** A book opened: its chapters, or (a Forty is one chapter) straight to its hadith. */
 export async function openBook(id) {
@@ -85,19 +89,24 @@ export function chapterScreen(book, ch, at = null) {
   return s;
 }
 
+// a verse the hadith quotes ({...}) with a magnifier in front (quote.js); not in Bulugh al-Maram, whose {} hold the
+// hadith's own words
+const quoted = (h, t) => h.book === 'bulugh' ? esc(t) : lensBraces(esc(t));
+
 /** One hadith: its number and grade, the chain soft and small, the text, the English, what can be done with it. */
 export function hadithCard(h, marked, ben = false) {
   const hasSplit = h.isnad && h.matn;
   const v = el(`<div class="hadith" data-n="${h.n}">
     <div class="ref"><b>${esc(bookName(h.book))} ${hno(h.n, h.label)}</b>${gradePill(h)}</div>
-    ${hasSplit ? `<div class="isnad arn sel">${esc(h.isnad)}</div><div class="matn arn sel">${esc(h.matn)}</div>`
-               : `<div class="matn arn sel">${esc(h.ar)}</div>`}
+    ${hasSplit ? `<div class="isnad arn sel">${esc(h.isnad)}</div><div class="matn arn sel">${quoted(h, h.matn)}</div>`
+               : `<div class="matn arn sel">${quoted(h, h.ar)}</div>`}
     <p class="sel">${esc(h.en)}</p>
     ${gradesLine(h) ? `<div class="grades">${gradesLine(h)}</div>` : ''}
     ${h.sref ? `<a class="sunlink" href="https://sunnah.com/${esc(h.sref)}" target="_blank" rel="noopener">Sunnah.com · ${esc(h.sref.replace(':', ' '))}</a>` : ''}
     <div class="acts"><button class="mk${marked ? ' on' : ''}" data-mark>${icon('mark')}</button>
       ${h.sims ? `<button class="simpill" data-sim>Similar narrations <b>${h.sims}</b></button>` : ''}
       <button class="btn ben-btn${ben ? ' has' : ''}" data-ben>${icon('benefit', 'width:17px;height:17px')}Benefit</button>
+      ${SHARH[h.book] && (h.book !== 'muslim' || h.arnum) ? `<button class="btn" data-sharh>${SHARH_ICO}Commentary</button>` : ''}
       ${chainOff(h.book) ? '' : `<button class="btn" data-chain>${icon('chain', 'width:17px;height:17px')}Chain</button>`}
       <button class="btn" data-share>${icon('share', 'width:17px;height:17px')}</button></div></div>`);
   const mk = v.querySelector('[data-mark]');
@@ -106,6 +115,7 @@ export function hadithCard(h, marked, ben = false) {
   bb.onclick = () => benefitSheet('hadith', `${h.book}:${h.n}`, kept => bb.classList.toggle('has', kept));
   v.querySelector('[data-sim]')?.addEventListener('click', () => similarSheet(h));
   v.querySelector('[data-chain]')?.addEventListener('click', () => push(chainScreen(h.id)));
+  v.querySelector('[data-sharh]')?.addEventListener('click', async () => push((await import('./sharh.js')).sharhScreen(h)));
   v.querySelector('[data-share]').onclick = () => push(exportScreen('hadith', `${h.book}:${h.n}`));
   return v;
 }

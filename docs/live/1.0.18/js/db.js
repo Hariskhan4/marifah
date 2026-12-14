@@ -18,7 +18,25 @@ export async function open() {
 
 export async function q(sql, args = [], db = 'book') {
   const { cols, rows } = await call('query', { sql, args, db });
-  return rows.map(r => Object.fromEntries(cols.map((c, i) => [c, r[i]])));
+  const tagged = db === 'book' ? cols.map(c => UNTAG.has(c)) : [];
+  return rows.map(r => Object.fromEntries(cols.map((c, i) => [c, tagged[i] && typeof r[i] === 'string' && r[i].includes('<') ? untag(r[i]) : r[i]])));
+}
+
+// Some books' Arabic came from websites with their markup still in it (Riyad as-Salihin, Musnad Ahmad, Bulugh al-Maram,
+// Hisn al-Muslim, the Forties...: 690 hadith): a verse link <a href="javascript:openquran(4,105,105)"><c_q1>{...}</c_q1></a>,
+// a note <a href="javascript:opencomment('...')">(22)</a>, footnote numbers <sup>1</sup>, <p>, <br>, <span>. Taken off as
+// the text is read (so a live update mends phones that have the old database): a note's own words kept, in brackets,
+// where its number was; a footnote number dropped (its note is not in the text); a paragraph or line break a new line.
+const UNTAG = new Set(['ar', 'isnad', 'matn']);
+export function untag(t) {
+  return t
+    .replace(/<a\s+href="javascript:opencomment\('([\s\S]*?)'\)"\s*>[\s\S]*?<\/a>/gi, (m, c) => ` [${c.replace(/[\s‏]+/g, ' ').trim()}]`)
+    .replace(/\s*>\s*(?=<sup>)/g, ' ')   // a broken tag's end left before a footnote (Bulugh 373)
+    .replace(/<sup>[\s\S]*?<\/sup>/gi, '')
+    .replace(/<br\s*\/?>|<\/?p\s*>/gi, '\n')
+    .replace(/<\/?[a-z_][\w-]*(?:\s[^<>]*)?>/gi, '')
+    .replace(/[ \t]*\n[\s‏]*/g, '\n')
+    .trim();
 }
 
 export async function one(sql, args = [], db = 'book') {

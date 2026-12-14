@@ -286,7 +286,7 @@ async function findVerses(topic, text = '') {
 }
 
 /** A reply as data (kept with the chat, drawn again from the books when the chat is opened). */
-export async function answer(text, last) {
+export async function answer(text, last, local = false) {
   const u = await understand(text);
   const ctx = last || {};
   if (u.kind === 'hello') return { say: 'Wa alaykum as-salam. Ask me about a hadith, a verse, a word\'s root or a narrator, in English or Arabic.', chips: EXAMPLES.slice(0, 3) };
@@ -318,7 +318,57 @@ export async function answer(text, last) {
   const ruling = u.ruling ? 'I can\'t give rulings: ask a scholar for that. Here is what the texts say. ' : '';
   const topicText = tp.groups.map(g => g.shown[0]).join(' ') || text.replace(/[?.!]+$/, '');
   const asked = u.said ? (/the books say/.test(u.said) ? u.said[0].toUpperCase() + u.said.slice(1) : `Read ${u.said}`) : '';
-  return topicReply({ tp, text: u.text || text, topicText, where: u.where, book: u.book, note: ruling + asked + note });
+  return topicReply({ tp, text: u.text || text, topicText, where: u.where, book: u.book, note: ruling + asked + note, local });
+}
+
+// ---------------------------------------------------------------- a quote looked up (quote.js: the magnifier beside a
+// verse or hadith quoted in a tafsir, a commentary or a hadith). Found by its own words in order, not as a topic: the
+// whole quote first, then its first 8, 6 and 4 words (a quote may run past one ayah, or be cut short). kind: 'verse'
+// (marked as the Quran's words) looks in the Quran first, 'hadith' in the hadith first, '' both. null: not found, and
+// the quote is asked as any question.
+const SIX_FIRST = ['bukhari', 'muslim', 'abudawud', 'tirmidhi', 'nasai', 'ibnmajah', 'malik', 'ahmad'];
+export async function quoteReply(text, kind = '') {
+  const w = plain(text).split(' ').filter(x => x && !/^\d+$/.test(x));
+  if (w.length < 2) return null;
+  const tries = [...new Set([w.length, 8, 6, 4].filter(n => n <= w.length && n >= Math.min(3, w.length)))].sort((a, b) => b - a);
+  const phrase = n => `"${w.slice(0, n).join(' ')}"`;
+  const verse = async () => {
+    // the plain (Imla'i) spelling first, as quotes are written (the search index holds the Uthmani: السموت, وءاثرهم)
+    for (const n of tries) {
+      const rows = await q("SELECT s, a FROM ayah WHERE ' ' || plain || ' ' LIKE ? LIMIT 6", [`% ${w.slice(0, n).join(' ')} %`]);
+      if (rows.length && rows.length <= 5) return rows.map(r => [r.s, r.a]);
+    }
+    for (const n of tries) {
+      const rows = await q('SELECT a.s, a.a FROM ayah_fts f JOIN ayah a ON a.s*1000+a.a=f.docid WHERE ayah_fts MATCH ? LIMIT 6', [phrase(n)]);
+      if (rows.length && rows.length <= 5) return rows.map(r => [r.s, r.a]);
+    }
+    return null;
+  };
+  const hadith = async () => {
+    for (const n of tries) {
+      const rows = await q('SELECT h.id, h.book, h.n FROM hadith_fts f JOIN hadith h ON h.id=f.docid WHERE hadith_fts MATCH ? LIMIT 61', [phrase(n)]);
+      if (rows.length && rows.length <= 60) {
+        const at = b => (SIX_FIRST.indexOf(b) + 1) || 99;
+        rows.sort((x, y) => at(x.book) - at(y.book) || x.n - y.n);
+        return rows;
+      }
+    }
+    return null;
+  };
+  const order = kind === 'hadith' ? [hadith, verse] : [verse, hadith];
+  for (const f of order) {
+    const found = await f();
+    if (!found) continue;
+    if (f === verse) {
+      const [s, a] = found[0];
+      return { did: found.length > 1 ? `Found the words in ${found.length} verses` : `Found the quote: ${SURAHS[s].name} ${s}:${a}`,
+        verses: found, chips: [`Open ${SURAHS[s].name}`], ctx: { surah: s } };
+    }
+    const ids = found.map(r => r.id);
+    return { did: ids.length > 1 ? `Found the quote in ${ids.length} narrations` : `Found the quote: ${bookName(found[0].book)} ${hno(found[0].n)}`,
+      hadith: ids.slice(0, 5), hadithCount: ids.length, chips: ['Show the chain', 'Similar narrations'], ctx: { hadith: ids.slice(0, 5) } };
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- the online check
@@ -378,6 +428,8 @@ const trimmed = t => {
 // (words: a search in the texts' own words, to search again with); { why } when it was not asked or did not answer.
 async function onlineOrder(o, where, hrows, vrows, more, key0) {
   globalThis.__askSeen?.(where, hrows, vrows);   // tests only (data/eval/pipetest.mjs): what Haiku would be shown
+  // a quote from a magnifier (and what follows on from it): its own words and the meaning search find it; no key used
+  if (o.local) return { why: 'local' };
   if (!onlineCheckOn() && !o.force) return { why: 'off' };
   const key = key0 || [where, o.book || '', o.sahih ? 1 : 0, o.text].join('|');
   let picked = rankedBefore.get(key);
@@ -444,7 +496,7 @@ async function topicReply(o) {
     hadith: hrows.slice(offH, offH + kH).map(h => h.id), verses: vrows.slice(offV, offV + kV).map(v => [v.s, v.a]),
     hadithCount: hrows.length, verseCount: vrows.length, allWords: all, marks: o.tp.groups.flatMap(g => g.as) };
   const nh = hrows.length, nv = vrows.length, sh = out.hadith.length, sv = out.verses.length;
-  out.ctx = { topicText: o.topicText, text: o.text, where, book: o.book || '', sahih: !!o.sahih,
+  out.ctx = { topicText: o.topicText, text: o.text, where, book: o.book || '', sahih: !!o.sahih, local: !!o.local,
     offH: offH + sh, offV: offV + sv, hadith: out.hadith, items: [...out.hadith.map(id => ['h', id]), ...out.verses.map(v => ['a', ...v])] };
   const filter = o.book ? `in ${bookName(o.book)}` : o.sahih ? 'graded Sahih (or in Bukhari and Muslim)' : '';
   out.did = more ? 'The next results' : o.book ? `Searched ${bookName(o.book)} only` : o.sahih ? 'Kept only hadith graded Sahih (or in Bukhari and Muslim)'
@@ -530,7 +582,7 @@ function followUp(text, ctx) {
 async function followReply(f, ctx, text) {
   const again = o => topicReply({ tp: null, ...o });
   const base = async () => ({ tp: await topicOf(ctx.text || ctx.topicText), text: ctx.text || ctx.topicText, topicText: ctx.topicText,
-    where: ctx.where, book: ctx.book, sahih: ctx.sahih });
+    where: ctx.where, book: ctx.book, sahih: ctx.sahih, local: ctx.local });
   if (f.act === 'none') return { say: esc(f.say) };
   if (f.act === 'more') {
     if (ctx.mine) return mineReply({ ...ctx.mineQ, off: ctx.offM || 0 });
@@ -947,8 +999,10 @@ export function askScreen() {
       toQ(qel);
       let r;
       try {
-        const f = followUp(text, ctx);
+        const f = opts.quote != null ? null : followUp(text, ctx);
         if (f?.act === 'nav') { r = null; await chipAct(f.chip, ctx, chat, true); }
+        // a quote: by its exact words, else by words and meaning on the phone alone (the Claude key is never used for it)
+        else if (opts.quote != null) r = await quoteReply(text, opts.quote) || await answer(text, {}, true);
         else r = (f && await followReply(f, ctx, text)) || await answer(text, ctx);
       } catch (e) { r = { say: 'Something went wrong looking that up.' }; console.error(e); }
       wait.remove();
@@ -1002,6 +1056,7 @@ export function askScreen() {
   const fresh = () => { chatId = null; chatMade = 0; ctx = {}; h1.textContent = 'Ask'; welcome(); };
   const send = () => { const t = ta.value; ta.value = ''; ta.style.height = ''; chat.ask(t); };
   globalThis.__askSend = t => { ta.value = t; send(); };   // the home page's box asks here
+  globalThis.__askQuote = (t, kind = '') => chat.ask(t, { quote: kind });   // a quote's magnifier (quote.js), in the chat open
   compose.querySelector('.send').onclick = send;
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
   ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
