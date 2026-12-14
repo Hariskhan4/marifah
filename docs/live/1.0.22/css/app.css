@@ -990,6 +990,8 @@ html.micmode .verse .aplay { display: none; }
 .sharhtr { margin: 14px 4px 0; display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.5; color: var(--faint); }
 .sharhtr .ico { flex: none; margin-top: 2px; color: var(--gold); }
 .sharhtr b { color: var(--soft); font-weight: 600; }
+.tftext a.sref { color: var(--gold); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--gold) 45%, transparent); text-underline-offset: 4px; cursor: pointer; }
+.tftext a.sref small { font: 600 10.5px/1 system-ui, sans-serif; margin-inline-start: 5px; padding: 2px 6px; border-radius: 8px; background: color-mix(in srgb, var(--gold) 16%, transparent); vertical-align: 2px; white-space: nowrap; }
 .tftext i.th { font-style: normal; color: #a9d3c2; }   /* a hadith the commentator quotes (sharh.js) */
 
 /* Commentary (sharh.js): a verse or hadith it quotes at length, in a card of its own, as the tafsir's quotes */
