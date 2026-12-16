@@ -7,7 +7,7 @@
 // - Quran.com (api.qurancdn.com, qdc): a file a surah with each word's start and end (Afasy, al-Dosari, Sudais, Shuraim,
 //   Husary, Minshawi, Abdul Basit, al-Shatri, Rifai): the lens follows the reciter word by word
 // - everyayah.com: a file an ayah (Ayyub, al-Muaiqly, al-Hudhaify, al-Qatami): the word guessed from how far into the
-//   ayah's file it is, by the words' letters
+//   ayah's file it is, by the words' letters. Joined into one flowing recitation (Gapless, below)
 // - mp3quran.net: a file a surah, with each ayah's start and end (ayat_timing; Bandar Baleela): the word guessed the same
 //   way inside the ayah. Reciters there without timings (Luhaidan, Badr al-Turki, Waleed al-Shamsan) play whole surahs
 //   only: no ayah to start from or to mark (back and on by 10 seconds instead). For those, each ayah's and word's times
@@ -43,7 +43,7 @@ const wholeOnly = r => r.mp3q && !r.read && !r.tl;
 export const reciter = () => byId(localStorage.getItem('reciter'));
 const p3 = n => String(n).padStart(3, '0');
 
-// now, while playing: { r, s, a, w, from, to, times, segs, lens, kind ('qdc' | 'ea' | 'mp3q'), paused }
+// now, while playing: { r, s, a, w, from, to, times, segs, lens, kind ('qdc' | 'gl' | 'ea' | 'mp3q'), paused }
 let au = null, now = null, bar = null, raf = 0;
 const tell = () => dispatchEvent(new CustomEvent('player', { detail: now ? { s: now.s, a: now.a, paused: !!now.paused } : null }));
 export const playing = () => !!now;
@@ -225,8 +225,136 @@ function onEaEnd() {
   goAyah(now.a + 1);
 }
 
+// ---- Gapless (kind 'gl'): the reciters with a file an ayah, through Web Audio. Each ayah's file is fetched and decoded
+// ahead and set to start on the very sample the one before ends, with the silence the files carry at their ends cut to
+// a short breath: one unbroken recitation, as from a surah's file. No JS needs to run at the joins, so it holds with the
+// screen off too. Where Web Audio cannot play a file, the audio elements above take over (kind 'ea').
+let actx = null, gl = null, glTimer = 0;
+// A join is made as a reciter breathes in one recording: the next ayah's voice comes PAUSE after the last one's voice
+// ends (his own pause between ayahs in a whole-surah recording is 0.3-0.45 s), each file's edges fade in and out (no
+// click where a file was cut), and each ayah is brought to the loudness of the first (files cut and encoded apart differ)
+const HEAD = 0.07, TAIL = 0.22, PAUSE = 0.36, FADE_IN = 0.05, FADE_OUT = 0.12;
+function ctxOk() {
+  if (actx) return actx;
+  const C = window.AudioContext || window.webkitAudioContext;
+  return (actx = C ? new C() : null);
+}
+async function bytesOf(url) {
+  const http = window.Capacitor?.Plugins?.CapacitorHttp;
+  if (http) {
+    try {
+      const r = await http.request({ url, method: 'GET', responseType: 'blob', connectTimeout: 6000, readTimeout: 60000 });
+      if (r.status === 200) return Uint8Array.from(atob(r.data), c => c.charCodeAt(0)).buffer;
+    } catch {}
+  }
+  const x = await fetch(url);
+  if (!x.ok) throw new Error('status ' + x.status);
+  return x.arrayBuffer();
+}
+// Where the voice is in a decoded ayah (by 10 ms windows, against the file's own loudest: a quiet file and its noise
+// floor are judged alike), how loud it is, and the part kept: from just before the voice to a breath after it
+function edges(buf) {
+  const d = buf.getChannelData(0), r = buf.sampleRate, W = Math.max(1, Math.round(r / 100)), nw = Math.floor(d.length / W);
+  const rmsAt = k => { let e = 0; for (let i = k * W, j = i + W; i < j; i += 2) e += d[i] * d[i]; return Math.sqrt(e / (W / 2)); };
+  let peak = 0, sum = 0, cnt = 0;
+  const w = new Float32Array(nw);
+  for (let k = 0; k < nw; k++) { w[k] = rmsAt(k); if (w[k] > peak) peak = w[k]; }
+  if (!nw || peak < 1e-4) return { off: 0, dur: buf.duration, vs: 0, ve: buf.duration, rms: 0 };
+  const th = Math.max(peak * 0.04, 0.002);
+  // the voice: 3 windows running above the floor (a click or a breath alone does not count)
+  const on = k => w[k] > th && w[k + 1] > th && w[k + 2] > th;
+  let a = 0; while (a < nw - 3 && !on(a)) a++;
+  let b = nw - 3; while (b > a && !on(b)) b--;
+  b += 2;
+  for (let k = a; k <= b; k++) if (w[k] > th) { sum += w[k] * w[k]; cnt++; }
+  const vs = a * W / r, ve = Math.min(buf.duration, (b + 1) * W / r);
+  const off = Math.max(0, vs - HEAD), end = Math.min(buf.duration, ve + TAIL);
+  return { off, dur: end - off, vs, ve, rms: cnt ? Math.sqrt(sum / cnt) : 0 };
+}
+function glLoad(g, a) {
+  if (!g.bufs.has(a)) {
+    const p = bytesOf(eaUrl(g.r, g.s, a)).then(b => g.ctx.decodeAudioData(b)).then(buf => ({ buf, ...edges(buf) }));
+    p.catch(() => { if (g.bufs.get(a) === p) g.bufs.delete(a); });
+    g.bufs.set(a, p);
+  }
+  return g.bufs.get(a);
+}
+// keeps the one sounding and the one after it set; the one after that fetched
+function glPump(g) {
+  if (gl !== g || !now || g.busy) return;
+  const live = g.q.filter(i => !i.done);
+  if (live.length >= 2) return;
+  const a = g.next;
+  if (a > now.to) { if (!live.length) stop(); return; }
+  g.busy = true;
+  glLoad(g, a).then(x => {
+    g.busy = false;
+    if (gl !== g || !now) return;
+    const last = g.q.filter(i => !i.done).at(-1);
+    // the next voice PAUSE after the last voice (its file may start under the last one's fading tail)
+    const t = Math.max(last ? last.vEnd + PAUSE - (x.vs - x.off) : 0, g.ctx.currentTime + 0.04);
+    const src = g.ctx.createBufferSource(), amp = g.ctx.createGain();
+    src.buffer = x.buf; src.connect(amp); amp.connect(g.ctx.destination);
+    g.ref ||= x.rms;
+    const lvl = x.rms && g.ref ? Math.max(0.6, Math.min(1.7, g.ref / x.rms)) : 1;
+    const fin = Math.min(FADE_IN, x.vs - x.off), fout = Math.min(FADE_OUT, x.dur / 4);
+    amp.gain.setValueAtTime(fin > 0.005 ? 0.0001 : lvl, t);
+    if (fin > 0.005) amp.gain.exponentialRampToValueAtTime(lvl, t + fin);
+    amp.gain.setValueAtTime(lvl, t + x.dur - fout);
+    amp.gain.linearRampToValueAtTime(0, t + x.dur);
+    src.start(t, x.off, x.dur);
+    const it = { a, src, amp, t0: t, dur: x.dur, vEnd: t + (x.ve - x.off), done: false };
+    src.onended = () => glEnded(g, it);
+    g.q.push(it); g.next = a + 1; g.played = true;
+    if (a + 1 <= now.to) glLoad(g, a + 1).catch(() => {});
+    if (a + 2 <= now.to) glLoad(g, a + 2).catch(() => {});
+    glPump(g);
+  }, e => {
+    g.busy = false;
+    if (gl !== g || !now) return;
+    if (g.q.some(i => !i.done)) return;           // tried again when the one sounding ends
+    if (!g.played) glFallback(a); else failed(e);
+  });
+}
+function glEnded(g, it) {
+  it.done = true;
+  try { it.src.disconnect(); it.amp.disconnect(); } catch {}
+  g.bufs.delete(it.a);
+  g.q = g.q.filter(i => i !== it);
+  if (gl !== g || !now) return;
+  if (!g.q.length && g.next > now.to && !g.busy) { stop(); return; }
+  glPump(g);
+}
+function glClear(g) {
+  for (const i of g.q) { i.src.onended = null; try { i.src.stop(); } catch {} try { i.src.disconnect(); } catch {} }
+  g.q = [];
+}
+function glStart(a) {
+  const ctx = ctxOk();
+  gl = { ctx, r: now.r, s: now.s, q: [], next: a, bufs: new Map(), busy: false, played: false };
+  now.kind = 'gl';
+  ctx.resume().catch(() => {});
+  clearInterval(glTimer); glTimer = setInterval(tick, 250);   // (frames stop when the screen is off)
+  glPump(gl);
+}
+function glEnd() {
+  clearInterval(glTimer); glTimer = 0;
+  if (!gl) return;
+  glClear(gl); gl.bufs.clear(); gl = null;
+}
+// Web Audio could not play the first file: the audio elements, from ayah a
+function glFallback(a) {
+  glEnd();
+  if (!now) return;
+  now.kind = 'ea'; now.a = a;
+  wire(au ||= new Audio());
+  au.onended = onEaEnd;
+  begin(eaUrl(now.r, now.s, a)).then(() => { prefetch(a); loop(); }).catch(failed);
+}
+
 export function stop() {
   cancelAnimationFrame(raf); raf = 0;
+  glEnd();
   dropReady();
   if (au) { au.onended = au.ontimeupdate = au.onerror = au.onplay = au.onpause = null; au.pause(); au.removeAttribute('src'); au.load(); if (au._blob) { URL.revokeObjectURL(au._blob); au._blob = null; } }
   sayWord(0);
@@ -256,7 +384,17 @@ async function begin(url, at = 0) {
 // Where the sound is: the ayah (a surah file), the word, the end of what was asked for. Each frame while it plays, and
 // on each timeupdate (frames stop when the screen is off; the end must still be kept)
 function tick() {
-  if (!now || !au) return;
+  if (!now) return;
+  if (now.kind === 'gl') {
+    if (!gl) return;
+    const t = gl.ctx.currentTime;
+    const it = gl.q.filter(i => t >= i.t0 && t < i.t0 + i.dur).at(-1);
+    if (!it) return;
+    if (it.a !== now.a) { now.a = it.a; mark(); }
+    sayWord(wordAt(it.a, (t - it.t0) / it.dur));
+    return;
+  }
+  if (!au) return;
   const ms = au.currentTime * 1000;
   if (now.kind === 'ea') {
     if (au.duration > 0) sayWord(wordAt(now.a, au.currentTime / au.duration));
@@ -294,7 +432,7 @@ export async function play(s, from, to, r = reciter()) {
   if (tok !== playTok) return;   // something else asked for meanwhile
   const whole = wholeOnly(r) || (r.tl && !tl);
   if (whole) from = 1;
-  const kind = r.qdc ? 'qdc' : r.ea ? 'ea' : 'mp3q';
+  const kind = r.qdc ? 'qdc' : r.mp3q ? 'mp3q' : 'ea';
   const me = now = { r, s, a: whole ? 0 : from, to, from, kind, paused: false };
   mark();
   try {
@@ -315,6 +453,18 @@ export async function play(s, from, to, r = reciter()) {
       }
       now.kind = 'ea';   // Quran.com not reached: the same reciter a file an ayah
     }
+    // a surah file with ayah timings for a reciter that also has a file an ayah: the surah file, if this surah's are there
+    let mt = null;
+    if (now.kind === 'mp3q' && r.ea && !tl) {
+      try { mt = await timesOf(r, s); } catch {}
+      if (now !== me) return;
+      if (!mt?.[from] || !mt?.[to]) now.kind = 'ea';
+    }
+    if (now.kind === 'ea' && ctxOk()) {
+      glStart(from);
+      loop();
+      return;
+    }
     if (now.kind === 'ea') {
       au.onended = onEaEnd;
       au.ontimeupdate = tick;
@@ -323,7 +473,7 @@ export async function play(s, from, to, r = reciter()) {
       prefetch(from);
       loop();
     } else {
-      const t = tl ? tl.times : r.read ? await timesOf(r, s) : null;
+      const t = tl ? tl.times : mt || (r.read ? await timesOf(r, s) : null);
       if (now !== me) return;
       now.times = t;
       if (tl) now.segs = tl.segs;
@@ -354,7 +504,13 @@ function goAyah(a) {
   mark();
   const wasPaused = now.paused;
   now.paused = false;
-  if (now.kind === 'ea') {
+  if (now.kind === 'gl' && gl) {
+    glClear(gl);
+    gl.next = a; gl.busy = false;
+    gl.ctx.resume().catch(() => {});
+    glPump(gl);
+    loop();
+  } else if (now.kind === 'ea') {
     const x = ready.get(a), me = now, tok = ++goTok;
     const cold = () => begin(eaUrl(me.r, me.s, a)).then(() => { if (now === me && tok === goTok) { prefetch(a); loop(); } }).catch(failed);
     const warm = e => {
@@ -376,7 +532,14 @@ function goAyah(a) {
 
 /** The bubble tapped while playing: paused, or on again from where it was. */
 export function togglePause() {
-  if (!now || !au) return;
+  if (!now) return;
+  if (now.kind === 'gl' && gl) {
+    if (now.paused) { now.paused = false; gl.ctx.resume().catch(() => {}); loop(); }
+    else { now.paused = true; gl.ctx.suspend().catch(() => {}); }
+    tell(); drawBar();
+    return;
+  }
+  if (!au) return;
   if (now.paused) { now.paused = false; au.play().catch(failed); loop(); }
   else { now.paused = true; au.pause(); }
   tell(); drawBar();
