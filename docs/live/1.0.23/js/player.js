@@ -167,9 +167,68 @@ function wordAt(a, f) {
   return ws.at(-1)[0];
 }
 
+// Reciters with a file an ayah play seamlessly by having the next ayahs' files whole, in audio elements of their own,
+// before the one playing ends: when it ends the next is already there and starts at once (setting a new address then
+// fetching it is what left a gap of silence between ayahs). Two ahead, so a slow moment on the line does not show.
+// ready: ayah -> { el (an Audio on the file, once it is in), p (till then), dead }
+const ready = new Map();
+const AHEAD = 2;
+async function blobOf(url) {
+  if (window.Capacitor?.Plugins?.CapacitorHttp) { try { return await viaApp(url); } catch {} }
+  const x = await fetch(url);
+  if (!x.ok) throw new Error('status ' + x.status);
+  return URL.createObjectURL(await x.blob());
+}
+function free(e) {
+  if (!e) return;
+  e.onended = e.ontimeupdate = e.onerror = e.onplay = e.onpause = null;
+  e.pause(); e.removeAttribute('src'); e.load();
+  if (e._blob) { URL.revokeObjectURL(e._blob); e._blob = null; }
+}
+function dropReady(keep = () => false) {
+  for (const [a, x] of ready) if (!keep(a)) { x.dead = true; free(x.el); ready.delete(a); }
+}
+// the ayahs after `a` (up to what was asked for), fetched; the ones passed, let go
+function prefetch(a) {
+  if (!now || now.kind !== 'ea') return;
+  const last = Math.min(now.to, SURAHS[now.s].ayahs);
+  dropReady(k => k > a && k <= a + AHEAD);
+  for (let k = a + 1; k <= Math.min(a + AHEAD, last); k++) {
+    if (ready.has(k)) continue;
+    const x = { el: null, p: null, dead: false }, me = now;
+    x.p = blobOf(eaUrl(me.r, me.s, k)).then(u => {
+      if (x.dead || now !== me) { URL.revokeObjectURL(u); return null; }
+      const e = new Audio();
+      e._blob = u; e.preload = 'auto'; e.src = u; e.load();
+      return (x.el = e);
+    }).catch(() => { if (ready.get(k) === x) ready.delete(k); return null; });
+    ready.set(k, x);
+  }
+}
+// the audio element of the playing ayah is another now: the handlers move to it, the old one goes
+function swapTo(e) {
+  const old = au;
+  au = e;
+  wire(au);
+  au.onended = onEaEnd;
+  if (old !== e) free(old);
+}
+function wire(e) {
+  e.onerror = null;
+  e.onplay = () => { if (now && now.paused) { now.paused = false; tell(); drawBar(); loop(); } };
+  e.onpause = () => { if (now && !now.paused && !e.ended) { now.paused = true; tell(); drawBar(); } };
+  e.ontimeupdate = tick;
+}
+function onEaEnd() {
+  if (!now) return;
+  if (now.a >= now.to) { stop(); return; }
+  goAyah(now.a + 1);
+}
+
 export function stop() {
   cancelAnimationFrame(raf); raf = 0;
-  if (au) { au.onended = au.ontimeupdate = au.onerror = au.onplay = au.onpause = null; au.pause(); au.removeAttribute('src'); au.load(); }
+  dropReady();
+  if (au) { au.onended = au.ontimeupdate = au.onerror = au.onplay = au.onpause = null; au.pause(); au.removeAttribute('src'); au.load(); if (au._blob) { URL.revokeObjectURL(au._blob); au._blob = null; } }
   sayWord(0);
   now = null;
   mark();
@@ -178,6 +237,7 @@ export function stop() {
 async function begin(url, at = 0) {
   au ||= new Audio();
   au.onerror = null;
+  if (au._blob) { URL.revokeObjectURL(au._blob); au._blob = null; }
   au.src = url;
   try {
     if (at) au.currentTime = at;
@@ -239,8 +299,7 @@ export async function play(s, from, to, r = reciter()) {
   mark();
   try {
     au ||= new Audio();
-    au.onplay = () => { if (now && now.paused) { now.paused = false; tell(); drawBar(); loop(); } };
-    au.onpause = () => { if (now && !now.paused && !au.ended) { now.paused = true; tell(); drawBar(); } };
+    wire(au);
     if (!whole) letterLens(s).then(l => { if (now === me) { me.lens = l; if (me.a) mark(); } }).catch(() => {});
     if (kind === 'qdc') {
       let d = null;
@@ -257,10 +316,11 @@ export async function play(s, from, to, r = reciter()) {
       now.kind = 'ea';   // Quran.com not reached: the same reciter a file an ayah
     }
     if (now.kind === 'ea') {
-      au.onended = () => { if (!now) return; if (now.a >= now.to) { stop(); return; } goAyah(now.a + 1); };
+      au.onended = onEaEnd;
       au.ontimeupdate = tick;
       await begin(eaUrl(r, s, from));
-      if (from < to) new Audio().src = eaUrl(r, s, from + 1);
+      if (now !== me) return;
+      prefetch(from);
       loop();
     } else {
       const t = tl ? tl.times : r.read ? await timesOf(r, s) : null;
@@ -282,6 +342,7 @@ function failed(e) {
 }
 
 // To another ayah of the surah playing (the previous or next one): the file an ayah, or the place in the surah's file
+let goTok = 0;
 function goAyah(a) {
   if (!now || !now.a) return;
   const n = SURAHS[now.s].ayahs;
@@ -294,8 +355,18 @@ function goAyah(a) {
   const wasPaused = now.paused;
   now.paused = false;
   if (now.kind === 'ea') {
-    begin(eaUrl(now.r, now.s, a)).then(loop).catch(failed);
-    if (a < now.to) new Audio().src = eaUrl(now.r, now.s, a + 1);
+    const x = ready.get(a), me = now, tok = ++goTok;
+    const cold = () => begin(eaUrl(me.r, me.s, a)).then(() => { if (now === me && tok === goTok) { prefetch(a); loop(); } }).catch(failed);
+    const warm = e => {
+      // the file is in: its element takes over and starts at once
+      if (now !== me || tok !== goTok) return;
+      ready.delete(a);
+      swapTo(e);
+      e.play().then(() => { if (now === me && tok === goTok) { prefetch(a); loop(); } }).catch(failed);
+    };
+    if (x?.el) warm(x.el);
+    else if (x?.p) x.p.then(e => e ? warm(e) : (now === me && tok === goTok && cold()));
+    else cold();
   } else if (now.times?.[a]) {
     au.currentTime = Math.max(0, now.times[a][0] - 100) / 1000;
     if (wasPaused) au.play().catch(failed);

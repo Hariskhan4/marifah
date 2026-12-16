@@ -69,6 +69,8 @@ export function chapterScreen(book, ch, at = null) {
     s.head.querySelector('h1').insertAdjacentHTML('beforeend', `<small>${ch} · ${esc(c?.title || '')}</small>`);
     const rows = await q(`SELECT h.*, (SELECT count(*) FROM similar x WHERE x.h=h.id) AS sims FROM hadith h
       WHERE book=? AND chapter=? ORDER BY n`, [book, ch]);
+    const W = await simWords();
+    for (const h of rows) h.sims = (h.sims || 0) + (W[h.id]?.length || 0);
     const keys = rows.map(h => `${book}:${h.n}`);
     const [marks, bens] = await Promise.all([isMarked('hadith', keys), hasBenefit('hadith', keys)]);
     const list = drip(s.body, rows, h => hadithCard(h, marks.has(`${book}:${h.n}`), bens.has(`${book}:${h.n}`)));
@@ -120,11 +122,24 @@ export function hadithCard(h, marked, ben = false) {
   return v;
 }
 
+// More similar narrations: the same hadith in other words, which the shared runs of words miss (data/tools/
+// similar_words.py: shared rare words). A file in the app, not in the database, so it came in a live update.
+let simw = null;
+function simWords() {
+  return simw ??= fetch(new URL('./simw.json', import.meta.url)).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+}
+
 /** Hadith with the same wording elsewhere (data/tools/similar.py: shared rare runs of words), Compare chains at the foot. */
 async function similarSheet(h) {
   const rows = await q(`SELECT x.score, o.* FROM similar x JOIN hadith o ON o.id=x.other WHERE x.h=? ORDER BY x.score DESC`, [h.id]);
+  const more = (await simWords())[h.id] || [];
+  if (more.length) {
+    const got = await q(`SELECT * FROM hadith WHERE id IN (${more.map(() => '?').join(',')})`, more.map(([o]) => o));
+    const by = new Map(got.map(o => [o.id, o]));
+    for (const [o] of more) if (by.has(o)) rows.push({ ...by.get(o), score: 0, words: true });
+  }
   // How much of the wording they share (the score of data/tools/similar.py), not whether it is the same hadith
-  const close = sc => sc >= 0.75 ? '<span class="close same">Nearly the same</span>' : sc >= 0.45 ? '<span class="close near">Much alike</span>'
+  const close = (sc, words) => words ? '<span class="close rel">Alike, in other words</span>' : sc >= 0.75 ? '<span class="close same">Nearly the same</span>' : sc >= 0.45 ? '<span class="close near">Much alike</span>'
     : '<span class="close rel">Partly alike</span>';
   const box = sheet(`<div class="wtop"><div><b>Similar narrations</b><span>${rows.length} in these books</span></div>${VERIFY}</div>
     <div class="vslot"></div>
@@ -133,12 +148,12 @@ async function similarSheet(h) {
   const list = box.querySelector('.list');
   for (const o of rows) {
     const g = gradePill(o);
-    const c = el(`<button class="sim"><div class="top"><b>${esc(bookName(o.book))} ${hno(o.n, o.label)}</b>${close(o.score)}</div>
+    const c = el(`<button class="sim"><div class="top"><b>${esc(bookName(o.book))} ${hno(o.n, o.label)}</b>${close(o.score, o.words)}</div>
       <p>${esc((o.en || '').replace(/^Narrated [^:]{1,80}:\s*/, '').slice(0, 160))}…</p>${g ? `<div>${g}</div>` : ''}</button>`);
     c.onclick = () => { push(chapterScreen(o.book, o.chapter, o.n)); };
     list.append(c);
   }
   box.querySelector('[data-verify]').onclick = () => verifyNote(box.querySelector('.vslot'),
-    'Marifah finds these by comparing the wording of the hadith. It can miss some, or show one only partly alike.');
+    'Marifah finds these by comparing the wording of the hadith: runs of words they share, and ("in other words") the rare words they share. It can miss some, or show one only partly alike.');
   box.querySelector('[data-tree]').onclick = () => { push(treeScreen([h.id, ...rows.map(o => o.id)])); };
 }
