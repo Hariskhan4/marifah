@@ -174,6 +174,9 @@ const REF = /(?:سيأتي|يأتي|تقدم|مضى)\s+(?:شرحه|الكلام 
 // Nawawi (Muslim) points to a chapter: "in the chapter before", "in the chapter on ...", "at the start of the Book of
 // Hajj": refs [[i, arnum, our number]] open the commentary holding that heading (sharh_refs.py muslim(), MREF).
 const MREF = /(?:سبق|تقدم|سيأتي|يأتي)\s+(?:(?:شرحه|شرحها|بيانه|بيانها|بيانهما|إيضاحه|إيضاحها|ذكره|ذكرهما|الكلام عليه)\s+)?(?:واضحا\s+)?في\s+(?:الباب\s+(?:الذي\s+)?قبل(?:ه|\s+هذا)|باب\s*\S+(?:\s+\S+){0,2}|أول\s+(?:كتاب\s+\S+|الكتاب|مقدمة\s+الكتاب)|أوائل\s+(?:كتاب\s+\S+|الكتاب)|مقدمة\s+الكتاب)/gu;
+// the same in Claude's English: "its explanation will come in the Book of Clothing", "the discussion of it has already
+// passed at the beginning of the chapters on Witr", "this was discussed in the chapter before"
+const EREF = /\b(?:its|the|this|whose|it|which)\b[^.;:"<]{0,45}?\b(?:will\s+(?:come|follow|be\s+\w+)|has\s+(?:already\s+)?(?:been\s+\w+|passed|preceded|come)|had\s+(?:already\s+)?(?:been\s+\w+|passed)|was\s+(?:already\s+)?\w+|already\s+(?:passed|preceded|came)|passed|preceded|came|comes)\b[^.;:"<]{0,45}?\b(?:in|at|under)\s+(?:the\s+)?(?:(?:very\s+)?(?:beginning|start|end|opening|last\s+part)\s+of\s+(?:the\s+)?)?(?:Book|chapters?|commentary|story|section|kitab|introduction|virtues|merits|biography|tafsir|explanation\s+of\s+Sura|Sura|al-|[A-Z][a-z'-]+\s+(?:of|on)\b)[^.;,:"(<\u2014]{0,70}/gi;
 function refLinks(art, refs, book) {
   if (!refs.length) return;
   const pat = book === 'muslim' ? MREF : REF;
@@ -185,7 +188,11 @@ function refLinks(art, refs, book) {
     let last = 0;
     for (const m of s.matchAll(pat)) {
       const t = to.get(i++);
-      if (t == null) continue;
+      if (t == null) {      // no link: marked, so the English's phrases still pair up with the Arabic's in order
+        parts.push(s.slice(last, m.index), el(`<span class="srefx">${esc(m[0])}</span>`));
+        last = m.index + m[0].length;
+        continue;
+      }
       const [n, ours] = t;
       // the place's name only: not a word of the next sentence ("in al-Riqaq, God willing": إن)
       const txt = m[0].replace(/\s+(?:إن|وقد|قد|قوله|وقوله|ومضى|وفيه|في|من|مع|والغرض|ومناسبته|قال|و\S*)$/u, '');
@@ -193,6 +200,34 @@ function refLinks(art, refs, book) {
       last = m.index + txt.length;
     }
     if (parts.length) { parts.push(s.slice(last)); t.replaceWith(...parts); }
+  }
+  // the English under each passage: each link of its Arabic goes to the English phrase "its explanation will come in
+  // ..." at the same place in the paragraph (the translation keeps the order; the Arabic has more such phrases than
+  // REF catches, so counting them would not pair them up); a link with no phrase near goes at the paragraph's end
+  for (const tr of art.querySelectorAll('p.trn')) {
+    const ar = tr.previousElementSibling;
+    const links = [...(ar?.querySelectorAll('a.sref') || [])];
+    if (!links.length) continue;
+    const alen = ar.textContent.length || 1;
+    const at = a => { const r = document.createRange(); r.setStart(ar, 0); r.setEndBefore(a); return r.toString().length / alen; };
+    const html = tr.innerHTML, found = [...html.matchAll(EREF)];
+    const use = new Map(), left = [];
+    for (const a of links) {
+      const x = at(a);
+      let best = -1, d = 0.2;
+      found.forEach((m, k) => { const dd = Math.abs(m.index / html.length - x); if (!use.has(k) && dd < d) { best = k; d = dd; } });
+      best >= 0 ? use.set(best, a) : left.push(a);
+    }
+    const tag = a => `<a class="sref" data-to="${a.dataset.to}" data-ours="${a.dataset.ours}">`;
+    let k = 0;
+    tr.innerHTML = html.replace(EREF, m => {
+      const a = use.get(k++);
+      if (!a) return m;
+      const cut = m.search(/\s+(?:that|where|and|which|from|with|because|as|when|so)\s/);   // the place's name only
+      const [link, rest] = cut > 25 ? [m.slice(0, cut), m.slice(cut)] : [m, ''];
+      return `${tag(a)}${link}${a.querySelector('small').outerHTML}</a>${rest}`;
+    })
+      + left.map(a => ` ${tag(a)}${a.querySelector('small').outerHTML}</a>`).join('');
   }
   art.addEventListener('click', e => {
     const a = e.target.closest('a.sref');
