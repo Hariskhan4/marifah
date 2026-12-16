@@ -7,7 +7,7 @@
 // - Quran.com (api.qurancdn.com, qdc): a file a surah with each word's start and end (Afasy, al-Dosari, Sudais, Shuraim,
 //   Husary, Minshawi, Abdul Basit, al-Shatri, Rifai): the lens follows the reciter word by word
 // - everyayah.com: a file an ayah (Ayyub, al-Muaiqly, al-Hudhaify, al-Qatami): the word guessed from how far into the
-//   ayah's file it is, by the words' letters
+//   ayah's file it is, by the words' letters. Joined into one flowing recitation (Gapless, below)
 // - mp3quran.net: a file a surah, with each ayah's start and end (ayat_timing; Bandar Baleela): the word guessed the same
 //   way inside the ayah. Reciters there without timings (Luhaidan, Badr al-Turki, Waleed al-Shamsan) play whole surahs
 //   only: no ayah to start from or to mark (back and on by 10 seconds instead). For those, each ayah's and word's times
@@ -230,11 +230,50 @@ function onEaEnd() {
 // a short breath: one unbroken recitation, as from a surah's file. No JS needs to run at the joins, so it holds with the
 // screen off too. Where Web Audio cannot play a file, the audio elements above take over (kind 'ea').
 let actx = null, gl = null, glTimer = 0;
-const HEAD = 0.03, TAIL = 0.3;       // seconds of silence left before the voice and after it
+// A join is made as a reciter breathes in one recording: the next ayah's voice comes PAUSE after the last one's voice
+// ends (his own pause between ayahs in a whole-surah recording is 0.3-0.45 s), each file's edges fade in and out (no
+// click where a file was cut), and each ayah is brought to the loudness of the first (files cut and encoded apart differ).
+// The everyayah files are cut tight to the voice (0.02 s each side): the room's ring after the last word is cut away, so
+// each ayah fell to dead silence and the join was heard as a break. A light room (REV, RT seconds to die away) gives the
+// tail back: measured on Surah 90 it decays as in his own continuous recordings (-27 dB at 150 ms, -34 dB at 300 ms after
+// the voice), and one ayah's tail runs under the start of the next, as in a hall. The fade-out stays in the silence a
+// file keeps after the voice; where a file ends on the voice, a short one, and the room carries the decay.
+const HEAD = 0.07, TAIL = 0.22, PAUSE = 0.36, FADE_IN = 0.05, FADE_OUT = 0.12, FADE_MIN = 0.03, REV = 0.12, RT = 1.1;
 function ctxOk() {
   if (actx) return actx;
   const C = window.AudioContext || window.webkitAudioContext;
   return (actx = C ? new C() : null);
+}
+// the room: decaying noise, softened (a hall takes the highs first), a channel each side, each of unit energy
+let roomIR = null;
+function room(ctx) {
+  if (roomIR && roomIR.sampleRate === ctx.sampleRate) return roomIR;
+  const r = ctx.sampleRate, n = Math.round(r * RT * 1.3), pre = Math.round(r * 0.012);
+  const b = ctx.createBuffer(2, n, r);
+  for (let c = 0; c < 2; c++) {
+    const h = b.getChannelData(c);
+    let acc = 0, e = 0;
+    for (let i = 0; i < n; i++) {
+      acc += 0.55 * (Math.random() * 2 - 1 - acc);
+      h[i] = i < pre ? 0 : acc * Math.exp(-6.91 * i / r / RT);
+      e += h[i] * h[i];
+    }
+    const k = 1 / Math.sqrt(e || 1);
+    for (let i = 0; i < n; i++) h[i] *= k;
+  }
+  return (roomIR = b);
+}
+// a session's way out: each ayah goes to it dry and to the room; cut whole on a seek or a stop, the tail with it
+function glBus(g) {
+  if (g.bus) return g.bus;
+  const ctx = g.ctx, out = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain();
+  out.connect(ctx.destination); dry.connect(out);
+  let conv = null;
+  try {
+    conv = ctx.createConvolver(); conv.normalize = false; conv.buffer = room(ctx);
+    wet.gain.value = REV; conv.connect(wet); wet.connect(out);
+  } catch { conv = null; }
+  return (g.bus = { out, dry, conv });
 }
 async function bytesOf(url) {
   const http = window.Capacitor?.Plugins?.CapacitorHttp;
@@ -248,16 +287,28 @@ async function bytesOf(url) {
   if (!x.ok) throw new Error('status ' + x.status);
   return x.arrayBuffer();
 }
-// where the voice is in a decoded ayah: from just before it begins to a breath after it ends
+// Where the voice is in a decoded ayah (by 10 ms windows, against the file's own loudest: a quiet file and its noise
+// floor are judged alike), how loud it is, and the part kept: from just before the voice to a breath after it
 function edges(buf) {
-  const n = buf.length, r = buf.sampleRate, th = 0.01;
-  const ch = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
-  const loud = i => ch.some(d => d[i] > th || d[i] < -th);
-  let a = 0; while (a < n && !loud(a)) a++;
-  let b = n - 1; while (b > a && !loud(b)) b--;
-  if (a >= b) return { off: 0, dur: buf.duration };
-  const off = Math.max(0, a / r - HEAD), end = Math.min(buf.duration, b / r + TAIL);
-  return { off, dur: end - off };
+  const d = buf.getChannelData(0), r = buf.sampleRate, W = Math.max(1, Math.round(r / 100)), nw = Math.floor(d.length / W);
+  const rmsAt = k => { let e = 0; for (let i = k * W, j = i + W; i < j; i += 2) e += d[i] * d[i]; return Math.sqrt(e / (W / 2)); };
+  let peak = 0, sum = 0, cnt = 0;
+  const w = new Float32Array(nw);
+  for (let k = 0; k < nw; k++) { w[k] = rmsAt(k); if (w[k] > peak) peak = w[k]; }
+  if (!nw || peak < 1e-4) return { off: 0, dur: buf.duration, vs: 0, ve: buf.duration, rms: 0, top: 1 };
+  // the loudest sample, either side: a file is brought up no further than it stays clean (these come near full scale)
+  let top = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) { const x = buf.getChannelData(c); for (let i = 0; i < x.length; i++) { const v = x[i] < 0 ? -x[i] : x[i]; if (v > top) top = v; } }
+  const th = Math.max(peak * 0.04, 0.002);
+  // the voice: 3 windows running above the floor (a click or a breath alone does not count)
+  const on = k => w[k] > th && w[k + 1] > th && w[k + 2] > th;
+  let a = 0; while (a < nw - 3 && !on(a)) a++;
+  let b = nw - 3; while (b > a && !on(b)) b--;
+  b += 2;
+  for (let k = a; k <= b; k++) if (w[k] > th) { sum += w[k] * w[k]; cnt++; }
+  const vs = a * W / r, ve = Math.min(buf.duration, (b + 1) * W / r);
+  const off = Math.max(0, vs - HEAD), end = Math.min(buf.duration, ve + TAIL);
+  return { off, dur: end - off, vs, ve, rms: cnt ? Math.sqrt(sum / cnt) : 0, top };
 }
 function glLoad(g, a) {
   if (!g.bufs.has(a)) {
@@ -279,11 +330,22 @@ function glPump(g) {
     g.busy = false;
     if (gl !== g || !now) return;
     const last = g.q.filter(i => !i.done).at(-1);
-    const t = Math.max(last ? last.t0 + last.dur : 0, g.ctx.currentTime + 0.04);
-    const src = g.ctx.createBufferSource();
-    src.buffer = x.buf; src.connect(g.ctx.destination);
+    // the next voice PAUSE after the last voice (its file may start under the last one's fading tail)
+    const t = Math.max(last ? last.vEnd + PAUSE - (x.vs - x.off) : 0, g.ctx.currentTime + 0.04);
+    const src = g.ctx.createBufferSource(), amp = g.ctx.createGain();
+    const bus = glBus(g);
+    src.buffer = x.buf; src.connect(amp); amp.connect(bus.dry); if (bus.conv) amp.connect(bus.conv);
+    g.ref ||= x.rms;
+    const lvl = Math.min(x.rms && g.ref ? Math.max(0.6, Math.min(1.7, g.ref / x.rms)) : 1, 0.89 / (x.top || 1));
+    // in: a straight ramp, short (an exponential one from near nothing swallowed the first consonant)
+    const fin = Math.min(FADE_IN, x.vs - x.off);
+    const fout = Math.min(FADE_OUT, Math.max(FADE_MIN, x.dur - (x.ve - x.off)), x.dur / 4);
+    amp.gain.setValueAtTime(fin > 0.005 ? 0 : lvl, t);
+    if (fin > 0.005) amp.gain.linearRampToValueAtTime(lvl, t + fin);
+    amp.gain.setValueAtTime(lvl, t + x.dur - fout);
+    amp.gain.linearRampToValueAtTime(0, t + x.dur);
     src.start(t, x.off, x.dur);
-    const it = { a, src, t0: t, dur: x.dur, done: false };
+    const it = { a, src, amp, t0: t, dur: x.dur, vEnd: t + (x.ve - x.off), done: false };
     src.onended = () => glEnded(g, it);
     g.q.push(it); g.next = a + 1; g.played = true;
     if (a + 1 <= now.to) glLoad(g, a + 1).catch(() => {});
@@ -298,7 +360,7 @@ function glPump(g) {
 }
 function glEnded(g, it) {
   it.done = true;
-  try { it.src.disconnect(); } catch {}
+  try { it.src.disconnect(); it.amp.disconnect(); } catch {}
   g.bufs.delete(it.a);
   g.q = g.q.filter(i => i !== it);
   if (gl !== g || !now) return;
@@ -308,6 +370,11 @@ function glEnded(g, it) {
 function glClear(g) {
   for (const i of g.q) { i.src.onended = null; try { i.src.stop(); } catch {} try { i.src.disconnect(); } catch {} }
   g.q = [];
+  if (g.bus) {                                     // the room's tail goes with them, faded (no click)
+    const o = g.bus.out; g.bus = null;
+    try { o.gain.setTargetAtTime(0, g.ctx.currentTime, 0.015); } catch {}
+    setTimeout(() => { try { o.disconnect(); } catch {} }, 200);
+  }
 }
 function glStart(a) {
   const ctx = ctxOk();
@@ -368,7 +435,7 @@ function tick() {
   if (now.kind === 'gl') {
     if (!gl) return;
     const t = gl.ctx.currentTime;
-    const it = gl.q.find(i => t >= i.t0 && t < i.t0 + i.dur);
+    const it = gl.q.filter(i => t >= i.t0 && t < i.t0 + i.dur).at(-1);
     if (!it) return;
     if (it.a !== now.a) { now.a = it.a; mark(); }
     sayWord(wordAt(it.a, (t - it.t0) / it.dur));
@@ -412,7 +479,7 @@ export async function play(s, from, to, r = reciter()) {
   if (tok !== playTok) return;   // something else asked for meanwhile
   const whole = wholeOnly(r) || (r.tl && !tl);
   if (whole) from = 1;
-  const kind = r.qdc ? 'qdc' : r.ea ? 'ea' : 'mp3q';
+  const kind = r.qdc ? 'qdc' : r.mp3q ? 'mp3q' : 'ea';
   const me = now = { r, s, a: whole ? 0 : from, to, from, kind, paused: false };
   mark();
   try {
@@ -433,6 +500,13 @@ export async function play(s, from, to, r = reciter()) {
       }
       now.kind = 'ea';   // Quran.com not reached: the same reciter a file an ayah
     }
+    // a surah file with ayah timings for a reciter that also has a file an ayah: the surah file, if this surah's are there
+    let mt = null;
+    if (now.kind === 'mp3q' && r.ea && !tl) {
+      try { mt = await timesOf(r, s); } catch {}
+      if (now !== me) return;
+      if (!mt?.[from] || !mt?.[to]) now.kind = 'ea';
+    }
     if (now.kind === 'ea' && ctxOk()) {
       glStart(from);
       loop();
@@ -446,7 +520,7 @@ export async function play(s, from, to, r = reciter()) {
       prefetch(from);
       loop();
     } else {
-      const t = tl ? tl.times : r.read ? await timesOf(r, s) : null;
+      const t = tl ? tl.times : mt || (r.read ? await timesOf(r, s) : null);
       if (now !== me) return;
       now.times = t;
       if (tl) now.segs = tl.segs;
